@@ -297,7 +297,6 @@ export default function ChatView() {
         {isImage ? (
           <a 
             href={fileUrl} 
-            target="_blank" 
             rel="noopener noreferrer"
             className="block"
           >
@@ -310,7 +309,6 @@ export default function ChatView() {
         ) : (
           <a 
             href={fileUrl}
-            target="_blank"
             rel="noopener noreferrer"
             className="flex items-center gap-2 p-2 rounded-md bg-background/50 hover:bg-background/80 transition-colors"
           >
