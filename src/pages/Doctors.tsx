@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { User, Users, Mail, Phone, Search, Stethoscope } from 'lucide-react';
+import { getDoctorAvatar } from '@/lib/doctorAvatars';
 
 interface DoctorWithStats {
   id: string;
@@ -181,7 +182,7 @@ export default function Doctors() {
                 <CardContent className="p-5">
                   <div className="flex items-start gap-4">
                     <Avatar className="h-14 w-14">
-                      <AvatarImage src={doctor.avatar_url || undefined} />
+                      <AvatarImage src={getDoctorAvatar(doctor.first_name) || doctor.avatar_url || undefined} />
                       <AvatarFallback className="text-lg bg-primary/10 text-primary">
                         {getInitials(doctor.first_name, doctor.last_name)}
                       </AvatarFallback>
