@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -21,6 +22,7 @@ type TaskWithClient = Task & { client?: Client | null; doctor?: Profile | null }
 
 export default function Tasks() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const { toast } = useToast();
   const [tasks, setTasks] = useState<TaskWithClient[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
@@ -568,10 +570,15 @@ export default function Tasks() {
                         </p>
                       )}
                       {task.client && (
-                        <p className="text-sm text-muted-foreground mt-2 flex items-center gap-1">
-                          <User className="h-3 w-3" />
-                          Patient: {task.client.first_name} {task.client.last_name}
-                        </p>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7 text-xs mt-2"
+                          onClick={() => navigate(`/patients/${task.client_id}`)}
+                        >
+                          <User className="h-3 w-3 mr-1" />
+                          {task.client.first_name} {task.client.last_name}
+                        </Button>
                       )}
                       {task.due_date && (
                         <p className="text-sm text-muted-foreground mt-2 flex items-center gap-1">
