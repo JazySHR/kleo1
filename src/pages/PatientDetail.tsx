@@ -12,6 +12,7 @@ import { PatientDocuments } from '@/components/patients/PatientDocuments';
 import { PatientMedications } from '@/components/patients/PatientMedications';
 import { PatientTasks } from '@/components/patients/PatientTasks';
 import { PatientChatAttachments } from '@/components/patients/PatientChatAttachments';
+import { PatientVisitsTimeline } from '@/components/patients/PatientVisitsTimeline';
 
 interface PatientDetails {
   id: string;
@@ -312,6 +313,9 @@ export default function PatientDetail() {
               )}
             </CardContent>
           </Card>
+
+          {/* Visit Timeline */}
+          <PatientVisitsTimeline clientId={id!} />
 
           {/* Medications */}
           <PatientMedications clientId={id!} />
