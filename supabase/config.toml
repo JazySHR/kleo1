@@ -1,7 +1,1 @@
-project_id = "tbeydouvwwlwkyqxoibx"
-
-[functions.ai-assistant]
-verify_jwt = false
-
-[functions.send-patient-email]
-verify_jwt = false
+project_id = "ykgvlbcnjewxnzirucfn"
