@@ -9,6 +9,8 @@ import Auth from "./pages/Auth";
 import Dashboard from "./pages/Dashboard";
 import Patients from "./pages/Patients";
 import PatientDetail from "./pages/PatientDetail";
+import Doctors from "./pages/Doctors";
+import DoctorDetail from "./pages/DoctorDetail";
 import Messages from "./pages/Messages";
 import ChatView from "./pages/ChatView";
 import Tasks from "./pages/Tasks";
@@ -34,6 +36,8 @@ const App = () => (
             <Route path="/patients/:id" element={<ProtectedRoute allowedRoles={['caregiver', 'doctor', 'admin']}><PatientDetail /></ProtectedRoute>} />
             <Route path="/clients" element={<Navigate to="/patients" replace />} />
             <Route path="/clients/:id" element={<Navigate to="/patients/:id" replace />} />
+            <Route path="/doctors" element={<ProtectedRoute allowedRoles={['caregiver', 'doctor', 'admin']}><Doctors /></ProtectedRoute>} />
+            <Route path="/doctors/:id" element={<ProtectedRoute allowedRoles={['caregiver', 'doctor', 'admin']}><DoctorDetail /></ProtectedRoute>} />
             <Route path="/messages" element={<ProtectedRoute><Messages /></ProtectedRoute>} />
             <Route path="/messages/:id" element={<ProtectedRoute><ChatView /></ProtectedRoute>} />
             <Route path="/tasks" element={<ProtectedRoute allowedRoles={['caregiver', 'admin']}><Tasks /></ProtectedRoute>} />
