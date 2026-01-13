@@ -346,32 +346,16 @@ export default function VisitDetail() {
                 {/* Quick Actions */}
                 <div className="flex flex-wrap gap-2">
                   {visit.status === 'scheduled' && (
-                    <>
-                      <Button onClick={() => updateVisitStatus('in_progress')} size="sm">
-                        <Play className="h-4 w-4 mr-1" />
-                        Start Visit
-                      </Button>
-                      <Button variant="outline" size="sm" onClick={handleRescheduleRequest}>
-                        <CalendarClock className="h-4 w-4 mr-1" />
-                        Ask to Reschedule
-                      </Button>
-                      <Button variant="ghost" size="sm" onClick={() => updateVisitStatus('cancelled')}>
-                        <XCircle className="h-4 w-4 mr-1" />
-                        Cancel
-                      </Button>
-                    </>
+                    <Button variant="outline" size="sm" onClick={handleRescheduleRequest}>
+                      <CalendarClock className="h-4 w-4 mr-1" />
+                      Ask to Reschedule
+                    </Button>
                   )}
                   {visit.status === 'in_progress' && (
-                    <>
-                      <Button onClick={() => updateVisitStatus('completed')} size="sm">
-                        <CheckCircle className="h-4 w-4 mr-1" />
-                        Complete Visit
-                      </Button>
-                      <Button variant="ghost" size="sm" onClick={() => updateVisitStatus('cancelled')}>
-                        <XCircle className="h-4 w-4 mr-1" />
-                        Cancel
-                      </Button>
-                    </>
+                    <Button onClick={() => updateVisitStatus('completed')} size="sm">
+                      <CheckCircle className="h-4 w-4 mr-1" />
+                      Complete Visit
+                    </Button>
                   )}
                   {(visit.status === 'completed' || visit.status === 'cancelled') && (
                     <Button variant="outline" size="sm" onClick={() => updateVisitStatus('scheduled')}>
