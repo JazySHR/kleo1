@@ -14,18 +14,21 @@ import { ClipboardList, Plus, Calendar, Filter, User, Pencil, Trash2 } from 'luc
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { format, parseISO } from 'date-fns';
-import { Task, Client } from '@/types/database';
+import { Task, Client, Profile } from '@/types/database';
 import { useToast } from '@/hooks/use-toast';
 
-type TaskWithClient = Task & { client?: Client | null };
+type TaskWithClient = Task & { client?: Client | null; doctor?: Profile | null };
 
 export default function Tasks() {
   const { user } = useAuth();
   const { toast } = useToast();
   const [tasks, setTasks] = useState<TaskWithClient[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
+  const [doctors, setDoctors] = useState<Profile[]>([]);
   const [loading, setLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState<string>('all');
+  const [filterClient, setFilterClient] = useState<string>('all');
+  const [filterDoctor, setFilterDoctor] = useState<string>('all');
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<TaskWithClient | null>(null);
@@ -49,6 +52,7 @@ export default function Tasks() {
     if (user) {
       fetchTasks();
       fetchClients();
+      fetchDoctors();
     }
   }, [user]);
 
@@ -65,9 +69,28 @@ export default function Tasks() {
     }
   };
 
+  const fetchDoctors = async () => {
+    try {
+      // Get doctor user IDs first
+      const { data: doctorIds } = await supabase.rpc('get_doctor_user_ids');
+      
+      if (doctorIds && doctorIds.length > 0) {
+        const { data } = await supabase
+          .from('profiles')
+          .select('*')
+          .in('user_id', doctorIds.map((d: { user_id: string }) => d.user_id))
+          .order('last_name', { ascending: true });
+
+        setDoctors((data as Profile[]) || []);
+      }
+    } catch (error) {
+      console.error('Error fetching doctors:', error);
+    }
+  };
+
   const fetchTasks = async () => {
     try {
-      const { data } = await supabase
+      const { data: tasksData } = await supabase
         .from('tasks')
         .select(`
           *,
@@ -76,7 +99,25 @@ export default function Tasks() {
         .eq('assigned_to', user!.id)
         .order('due_date', { ascending: true, nullsFirst: false });
 
-      setTasks((data as TaskWithClient[]) || []);
+      // Fetch doctor profiles for tasks with doctor_id
+      const tasksList = (tasksData || []) as TaskWithClient[];
+      const doctorIds = [...new Set(tasksList.filter(t => t.doctor_id).map(t => t.doctor_id!))];
+      
+      if (doctorIds.length > 0) {
+        const { data: doctorProfiles } = await supabase
+          .from('profiles')
+          .select('*')
+          .in('user_id', doctorIds);
+
+        const doctorMap = new Map((doctorProfiles || []).map(d => [d.user_id, d]));
+        tasksList.forEach(task => {
+          if (task.doctor_id) {
+            task.doctor = doctorMap.get(task.doctor_id) as Profile | null;
+          }
+        });
+      }
+
+      setTasks(tasksList);
     } catch (error) {
       console.error('Error fetching tasks:', error);
     } finally {
@@ -197,8 +238,10 @@ export default function Tasks() {
   };
 
   const filteredTasks = tasks.filter(task => {
-    if (filterStatus === 'all') return true;
-    return task.status === filterStatus;
+    const matchesStatus = filterStatus === 'all' || task.status === filterStatus;
+    const matchesClient = filterClient === 'all' || task.client_id === filterClient;
+    const matchesDoctor = filterDoctor === 'all' || task.doctor_id === filterDoctor;
+    return matchesStatus && matchesClient && matchesDoctor;
   });
 
   const getPriorityColor = (priority: string) => {
@@ -410,20 +453,59 @@ export default function Tasks() {
           </Dialog>
         </div>
 
-        {/* Filter */}
-        <div className="flex items-center gap-4">
+        {/* Filters */}
+        <div className="flex items-center gap-4 flex-wrap">
           <Filter className="h-4 w-4 text-muted-foreground" />
           <Select value={filterStatus} onValueChange={setFilterStatus}>
-            <SelectTrigger className="w-48">
-              <SelectValue placeholder="Filter by status" />
+            <SelectTrigger className="w-40">
+              <SelectValue placeholder="Status" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Tasks</SelectItem>
+              <SelectItem value="all">All Statuses</SelectItem>
               <SelectItem value="open">Open</SelectItem>
               <SelectItem value="in_progress">In Progress</SelectItem>
               <SelectItem value="completed">Completed</SelectItem>
             </SelectContent>
           </Select>
+          <Select value={filterClient} onValueChange={setFilterClient}>
+            <SelectTrigger className="w-44">
+              <SelectValue placeholder="Patient" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Patients</SelectItem>
+              {clients.map((client) => (
+                <SelectItem key={client.id} value={client.id}>
+                  {client.first_name} {client.last_name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={filterDoctor} onValueChange={setFilterDoctor}>
+            <SelectTrigger className="w-44">
+              <SelectValue placeholder="Doctor" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Doctors</SelectItem>
+              {doctors.map((doctor) => (
+                <SelectItem key={doctor.user_id} value={doctor.user_id}>
+                  Dr. {doctor.first_name} {doctor.last_name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {(filterStatus !== 'all' || filterClient !== 'all' || filterDoctor !== 'all') && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setFilterStatus('all');
+                setFilterClient('all');
+                setFilterDoctor('all');
+              }}
+            >
+              Clear filters
+            </Button>
+          )}
         </div>
 
         {/* Task List */}
