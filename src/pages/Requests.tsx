@@ -206,13 +206,22 @@ export default function Requests() {
     return isPast(parseISO(dueDate));
   };
 
-  const filteredRequests = requests.filter(r => {
-    if (statusFilter === 'open') return !r.is_resolved;
-    if (statusFilter === 'satisfied') return r.is_resolved;
-    if (statusFilter === 'overdue') return isOverdue(r.due_date, r.is_resolved);
-    if (statusFilter === 'mine') return r.sender_id === user?.id;
-    return true;
-  });
+  const filteredRequests = requests
+    .filter(r => {
+      if (statusFilter === 'open') return !r.is_resolved;
+      if (statusFilter === 'satisfied') return r.is_resolved;
+      if (statusFilter === 'overdue') return isOverdue(r.due_date, r.is_resolved);
+      if (statusFilter === 'mine') return r.sender_id === user?.id;
+      return true;
+    })
+    // Sort: open/overdue first, satisfied at the bottom
+    .sort((a, b) => {
+      if (a.is_resolved !== b.is_resolved) {
+        return a.is_resolved ? 1 : -1;
+      }
+      // Within same status, sort by date (newest first)
+      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    });
 
   const getStatusBadge = (request: RequestMessage) => {
     if (request.is_resolved) {
@@ -373,7 +382,7 @@ export default function Requests() {
                         <p
                           className={cn(
                             'text-sm',
-                            request.is_resolved && 'line-through text-muted-foreground'
+                            request.is_resolved && 'text-muted-foreground'
                           )}
                         >
                           {request.content}
