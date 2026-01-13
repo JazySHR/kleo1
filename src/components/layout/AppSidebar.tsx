@@ -74,13 +74,11 @@ export function AppSidebar() {
     <Sidebar>
       <SidebarHeader className="border-b border-sidebar-border px-4 py-4">
         <div className="flex items-center gap-3">
-          <div className="bg-white/10 rounded-lg p-1.5">
-            <img 
-              src={santexLogo} 
-              alt="SanTex Logo" 
-              className="h-9 w-auto brightness-110"
-            />
-          </div>
+          <img 
+            src={santexLogo} 
+            alt="SanTex Logo" 
+            className="h-10 w-auto"
+          />
         </div>
         <p className="text-xs text-sidebar-foreground/60 capitalize mt-1">{role} Portal</p>
       </SidebarHeader>
