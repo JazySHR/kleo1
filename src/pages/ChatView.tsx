@@ -168,11 +168,22 @@ export default function ChatView() {
   };
 
   const getFileUrl = async (filePath: string): Promise<string> => {
-    const { data } = await supabase.storage
+    const { data, error } = await supabase.storage
       .from('chat-attachments')
       .createSignedUrl(filePath, 60 * 60); // 1 hour
 
-    return data?.signedUrl || '';
+    if (error || !data?.signedUrl) {
+      console.error('Error creating signed URL:', error);
+      return '';
+    }
+
+    // If signedUrl is a relative path, construct full URL
+    if (data.signedUrl.startsWith('/')) {
+      const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+      return `${supabaseUrl}/storage/v1${data.signedUrl}`;
+    }
+
+    return data.signedUrl;
   };
 
   const sendMessage = async (e: React.FormEvent) => {
