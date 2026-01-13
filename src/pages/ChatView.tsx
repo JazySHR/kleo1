@@ -159,19 +159,20 @@ export default function ChatView() {
       throw error;
     }
 
-    const { data: urlData } = supabase.storage
-      .from('chat-attachments')
-      .getPublicUrl(data.path);
-
-    // For private buckets, we need to create a signed URL
-    const { data: signedData } = await supabase.storage
-      .from('chat-attachments')
-      .createSignedUrl(data.path, 60 * 60 * 24 * 7); // 7 days
-
+    // Store the file path instead of signed URL (signed URLs expire)
+    // We'll generate fresh signed URLs when displaying
     return {
-      url: signedData?.signedUrl || urlData.publicUrl,
+      url: data.path, // Store just the path
       name: file.name,
     };
+  };
+
+  const getFileUrl = async (filePath: string): Promise<string> => {
+    const { data } = await supabase.storage
+      .from('chat-attachments')
+      .createSignedUrl(filePath, 60 * 60); // 1 hour
+
+    return data?.signedUrl || '';
   };
 
   const sendMessage = async (e: React.FormEvent) => {
@@ -249,7 +250,35 @@ export default function ChatView() {
     return ['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext || '');
   };
 
-  const renderFileAttachment = (message: Message) => {
+  const handleFileClick = async (filePath: string) => {
+    try {
+      const url = await getFileUrl(filePath);
+      if (url) {
+        window.open(url, '_blank');
+      } else {
+        toast.error('Could not open file');
+      }
+    } catch (error) {
+      console.error('Error getting file URL:', error);
+      toast.error('Failed to open file');
+    }
+  };
+
+  const FileAttachment = ({ message }: { message: Message }) => {
+    const [imageUrl, setImageUrl] = useState<string>('');
+    const [loadingImage, setLoadingImage] = useState(true);
+
+    useEffect(() => {
+      if (message.file_url && message.file_name && isImageFile(message.file_name)) {
+        getFileUrl(message.file_url).then((url) => {
+          setImageUrl(url);
+          setLoadingImage(false);
+        });
+      } else {
+        setLoadingImage(false);
+      }
+    }, [message.file_url, message.file_name]);
+
     if (!message.file_url || !message.file_name) return null;
 
     const isImage = isImageFile(message.file_name);
@@ -257,23 +286,27 @@ export default function ChatView() {
     return (
       <div className="mt-2">
         {isImage ? (
-          <a href={message.file_url} target="_blank" rel="noopener noreferrer">
-            <img 
-              src={message.file_url} 
-              alt={message.file_name}
-              className="max-w-[200px] max-h-[200px] rounded-md object-cover"
-            />
-          </a>
+          loadingImage ? (
+            <div className="w-[200px] h-[150px] rounded-md bg-muted animate-pulse flex items-center justify-center">
+              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            </div>
+          ) : (
+            <button onClick={() => handleFileClick(message.file_url!)}>
+              <img 
+                src={imageUrl} 
+                alt={message.file_name}
+                className="max-w-[200px] max-h-[200px] rounded-md object-cover cursor-pointer hover:opacity-90 transition-opacity"
+              />
+            </button>
+          )
         ) : (
-          <a 
-            href={message.file_url} 
-            target="_blank" 
-            rel="noopener noreferrer"
-            className="flex items-center gap-2 p-2 rounded-md bg-background/50 hover:bg-background/80 transition-colors"
+          <button 
+            onClick={() => handleFileClick(message.file_url!)}
+            className="flex items-center gap-2 p-2 rounded-md bg-background/50 hover:bg-background/80 transition-colors cursor-pointer"
           >
             <FileText className="h-4 w-4" />
             <span className="text-sm underline">{message.file_name}</span>
-          </a>
+          </button>
         )}
       </div>
     );
@@ -362,7 +395,7 @@ export default function ChatView() {
                       {message.message_type === 'file' && message.content && message.content !== message.file_name && (
                         <p className="text-sm whitespace-pre-wrap mb-2">{message.content}</p>
                       )}
-                      {renderFileAttachment(message)}
+                      <FileAttachment message={message} />
                     </Card>
                   </div>
                 </div>
