@@ -275,6 +275,52 @@ export default function ChatView() {
     return signed;
   };
 
+  const sendEmailToDoctor = async (messageId: string, messageContent: string, senderName: string) => {
+    if (!thread) return;
+
+    try {
+      // Check if doctor has email forwarding enabled
+      const { data: doctorProfile } = await supabase
+        .from('profiles')
+        .select('doctor_email, notification_preferences')
+        .eq('user_id', thread.doctor_id)
+        .single();
+
+      if (!doctorProfile?.doctor_email) {
+        console.log('Doctor has no email configured for forwarding');
+        return;
+      }
+
+      // Check if email notifications are enabled
+      const notifPrefs = doctorProfile.notification_preferences as { email?: boolean } | null;
+      if (notifPrefs && notifPrefs.email === false) {
+        console.log('Doctor has email notifications disabled');
+        return;
+      }
+
+      // Send email via edge function
+      const { error } = await supabase.functions.invoke('send-patient-email', {
+        body: {
+          doctorEmail: doctorProfile.doctor_email,
+          patientName: thread.client_name,
+          patientId: thread.client_id,
+          threadId: thread.id,
+          messageContent,
+          messageId,
+          senderName,
+        },
+      });
+
+      if (error) {
+        console.error('Failed to send email notification:', error);
+      } else {
+        console.log('Email notification sent to doctor');
+      }
+    } catch (error) {
+      console.error('Error sending email to doctor:', error);
+    }
+  };
+
   const sendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     if ((!newMessage.trim() && !selectedFile) || !user || !role) return;
@@ -296,22 +342,32 @@ export default function ChatView() {
         }
       }
 
-      const { error } = await supabase
+      const messageContent = newMessage.trim() || fileName || 'Attachment';
+
+      const { data: insertedMessage, error } = await supabase
         .from('messages')
         .insert({
           thread_id: id,
           sender_id: user.id,
           sender_type: role,
           message_type: messageType,
-          content: newMessage.trim() || fileName || 'Attachment',
+          content: messageContent,
           file_url: fileUrl,
           file_name: fileName,
           is_important: isImportant,
           is_task: isTask,
           due_date: dueDate ? dueDate.toISOString() : null,
-        });
+        })
+        .select('id')
+        .single();
 
       if (error) throw error;
+
+      // If sender is caregiver, send email to doctor (if enabled)
+      if (role === 'caregiver' && insertedMessage) {
+        const senderName = 'Caregiver';
+        sendEmailToDoctor(insertedMessage.id, messageContent, senderName);
+      }
       
       setNewMessage('');
       setSelectedFile(null);
