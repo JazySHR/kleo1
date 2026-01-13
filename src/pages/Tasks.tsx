@@ -239,12 +239,26 @@ export default function Tasks() {
     }
   };
 
-  const filteredTasks = tasks.filter(task => {
-    const matchesStatus = filterStatus === 'all' || task.status === filterStatus;
-    const matchesClient = filterClient === 'all' || task.client_id === filterClient;
-    const matchesDoctor = filterDoctor === 'all' || task.doctor_id === filterDoctor;
-    return matchesStatus && matchesClient && matchesDoctor;
-  });
+  const filteredTasks = tasks
+    .filter(task => {
+      const matchesStatus = filterStatus === 'all' || task.status === filterStatus;
+      const matchesClient = filterClient === 'all' || task.client_id === filterClient;
+      const matchesDoctor = filterDoctor === 'all' || task.doctor_id === filterDoctor;
+      return matchesStatus && matchesClient && matchesDoctor;
+    })
+    // Sort: open/in_progress first, completed at the bottom
+    .sort((a, b) => {
+      const aCompleted = a.status === 'completed';
+      const bCompleted = b.status === 'completed';
+      if (aCompleted !== bCompleted) {
+        return aCompleted ? 1 : -1;
+      }
+      // Within same status, sort by due date
+      if (a.due_date && b.due_date) {
+        return new Date(a.due_date).getTime() - new Date(b.due_date).getTime();
+      }
+      return a.due_date ? -1 : 1;
+    });
 
   const getPriorityColor = (priority: string) => {
     switch (priority) {
@@ -550,7 +564,7 @@ export default function Tasks() {
                       <div className="flex items-center gap-2 flex-wrap">
                         <h3 className={cn(
                           'font-medium',
-                          task.status === 'completed' && 'line-through text-muted-foreground'
+                          task.status === 'completed' && 'text-muted-foreground'
                         )}>
                           {task.title}
                         </h3>
