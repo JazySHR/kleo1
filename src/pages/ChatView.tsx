@@ -167,23 +167,43 @@ export default function ChatView() {
     };
   };
 
-  const getFileUrl = async (filePath: string): Promise<string> => {
+  const getFileUrl = async (fileRef: string): Promise<string> => {
+    if (!fileRef) return '';
+
+    // Backwards-compatible: some older messages may have stored a full signed URL.
+    if (/^https?:\/\//i.test(fileRef)) {
+      return fileRef;
+    }
+
+    const baseUrl = import.meta.env.VITE_SUPABASE_URL;
+
+    // Also handle already-built relative URLs.
+    if (fileRef.startsWith('/storage/v1/')) {
+      return `${baseUrl}${fileRef}`;
+    }
+
+    // createSignedUrl sometimes returns relative URLs that start with /object/...
+    if (fileRef.startsWith('/')) {
+      return `${baseUrl}/storage/v1${fileRef}`;
+    }
+
     const { data, error } = await supabase.storage
       .from('chat-attachments')
-      .createSignedUrl(filePath, 60 * 60); // 1 hour
+      .createSignedUrl(fileRef, 60 * 60); // 1 hour
 
     if (error || !data?.signedUrl) {
       console.error('Error creating signed URL:', error);
       return '';
     }
 
-    // If signedUrl is a relative path, construct full URL
-    if (data.signedUrl.startsWith('/')) {
-      const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-      return `${supabaseUrl}/storage/v1${data.signedUrl}`;
-    }
+    const signed = data.signedUrl;
 
-    return data.signedUrl;
+    if (/^https?:\/\//i.test(signed)) return signed;
+    if (signed.startsWith('/storage/v1/')) return `${baseUrl}${signed}`;
+    if (signed.startsWith('storage/v1/')) return `${baseUrl}/${signed}`;
+    if (signed.startsWith('/')) return `${baseUrl}/storage/v1${signed}`;
+
+    return signed;
   };
 
   const sendMessage = async (e: React.FormEvent) => {
@@ -297,6 +317,7 @@ export default function ChatView() {
         {isImage ? (
           <a 
             href={fileUrl} 
+            target="_blank"
             rel="noopener noreferrer"
             className="block"
           >
@@ -309,6 +330,7 @@ export default function ChatView() {
         ) : (
           <a 
             href={fileUrl}
+            target="_blank"
             rel="noopener noreferrer"
             className="flex items-center gap-2 p-2 rounded-md bg-background/50 hover:bg-background/80 transition-colors"
           >
