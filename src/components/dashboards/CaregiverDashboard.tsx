@@ -98,6 +98,13 @@ export function CaregiverDashboard() {
         .gte('scheduled_at', todayStart.toISOString())
         .lte('scheduled_at', todayEnd.toISOString());
 
+      // Fetch unread messages count
+      const { data: unreadMessages } = await supabase
+        .from('messages')
+        .select('id, thread_id')
+        .neq('sender_id', user!.id)
+        .eq('is_read', false);
+
       // Calculate stats
       const openTasks = tasks?.filter(t => t.status !== 'completed').length || 0;
       const overdueItems = tasks?.filter(t => 
@@ -106,7 +113,7 @@ export function CaregiverDashboard() {
 
       setStats({
         openTasks,
-        unreadMessages: 0,
+        unreadMessages: unreadMessages?.length || 0,
         todayVisits: todayVisits?.length || 0,
         overdueItems,
       });
