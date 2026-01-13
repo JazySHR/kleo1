@@ -1,0 +1,267 @@
+import { useEffect, useState } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
+import { AppLayout } from '@/components/layout/AppLayout';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { ArrowLeft, MessageSquare, Phone, Mail, MapPin, Calendar, Stethoscope } from 'lucide-react';
+import { supabase } from '@/integrations/supabase/client';
+import { format, parseISO } from 'date-fns';
+
+interface ClientDetails {
+  id: string;
+  first_name: string;
+  last_name: string;
+  date_of_birth?: string;
+  address?: string;
+  phone?: string;
+  email?: string;
+  status: string;
+  medical_notes?: string;
+}
+
+interface AssignedDoctor {
+  id: string;
+  name: string;
+  specialty?: string;
+  thread_id?: string;
+}
+
+export default function ClientDetail() {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const [client, setClient] = useState<ClientDetails | null>(null);
+  const [doctors, setDoctors] = useState<AssignedDoctor[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (id) {
+      fetchClientDetails();
+    }
+  }, [id]);
+
+  const fetchClientDetails = async () => {
+    try {
+      // Fetch client
+      const { data: clientData } = await supabase
+        .from('clients')
+        .select('*')
+        .eq('id', id)
+        .single();
+
+      if (clientData) {
+        setClient(clientData as ClientDetails);
+
+        // Fetch assigned doctors
+        const { data: doctorAssignments } = await supabase
+          .from('doctor_client_assignments')
+          .select(`
+            id,
+            specialty,
+            doctor_id,
+            profiles:doctor_id (first_name, last_name)
+          `)
+          .eq('client_id', id);
+
+        // Fetch chat threads for this client
+        const { data: threads } = await supabase
+          .from('chat_threads')
+          .select('id, doctor_id')
+          .eq('client_id', id);
+
+        const threadMap = new Map(threads?.map(t => [t.doctor_id, t.id]) || []);
+
+        setDoctors(doctorAssignments?.map(d => ({
+          id: d.doctor_id,
+          name: d.profiles ? `Dr. ${(d.profiles as any).first_name} ${(d.profiles as any).last_name}` : 'Unknown',
+          specialty: d.specialty,
+          thread_id: threadMap.get(d.doctor_id),
+        })) || []);
+      }
+    } catch (error) {
+      console.error('Error fetching client details:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const startChat = async (doctorId: string) => {
+    try {
+      // Check if thread exists
+      const { data: existingThread } = await supabase
+        .from('chat_threads')
+        .select('id')
+        .eq('client_id', id)
+        .eq('doctor_id', doctorId)
+        .single();
+
+      if (existingThread) {
+        navigate(`/messages/${existingThread.id}`);
+      } else {
+        // Create new thread
+        const { data: newThread } = await supabase
+          .from('chat_threads')
+          .insert({
+            client_id: id,
+            doctor_id: doctorId,
+          })
+          .select('id')
+          .single();
+
+        if (newThread) {
+          navigate(`/messages/${newThread.id}`);
+        }
+      }
+    } catch (error) {
+      console.error('Error starting chat:', error);
+    }
+  };
+
+  if (loading) {
+    return (
+      <AppLayout>
+        <div className="flex items-center justify-center h-64">
+          <p className="text-muted-foreground">Loading...</p>
+        </div>
+      </AppLayout>
+    );
+  }
+
+  if (!client) {
+    return (
+      <AppLayout>
+        <div className="flex flex-col items-center justify-center h-64">
+          <p className="text-muted-foreground mb-4">Client not found</p>
+          <Button onClick={() => navigate('/clients')}>Back to Clients</Button>
+        </div>
+      </AppLayout>
+    );
+  }
+
+  return (
+    <AppLayout>
+      <div className="space-y-6">
+        {/* Header */}
+        <div className="flex items-center gap-4">
+          <Button variant="ghost" size="icon" onClick={() => navigate('/clients')}>
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
+          <div className="flex items-center gap-4">
+            <Avatar className="h-16 w-16">
+              <AvatarFallback className="bg-primary/10 text-primary text-xl">
+                {client.first_name[0]}{client.last_name[0]}
+              </AvatarFallback>
+            </Avatar>
+            <div>
+              <h1 className="text-2xl font-bold text-foreground">
+                {client.first_name} {client.last_name}
+              </h1>
+              <Badge variant={client.status === 'active' ? 'default' : 'secondary'}>
+                {client.status}
+              </Badge>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid gap-6 lg:grid-cols-2">
+          {/* Client Information */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Client Information</CardTitle>
+              <CardDescription>Basic details and contact information</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {client.date_of_birth && (
+                <div className="flex items-center gap-3">
+                  <Calendar className="h-4 w-4 text-muted-foreground" />
+                  <div>
+                    <p className="text-sm text-muted-foreground">Date of Birth</p>
+                    <p className="font-medium">{format(parseISO(client.date_of_birth), 'MMMM d, yyyy')}</p>
+                  </div>
+                </div>
+              )}
+              {client.phone && (
+                <div className="flex items-center gap-3">
+                  <Phone className="h-4 w-4 text-muted-foreground" />
+                  <div>
+                    <p className="text-sm text-muted-foreground">Phone</p>
+                    <p className="font-medium">{client.phone}</p>
+                  </div>
+                </div>
+              )}
+              {client.email && (
+                <div className="flex items-center gap-3">
+                  <Mail className="h-4 w-4 text-muted-foreground" />
+                  <div>
+                    <p className="text-sm text-muted-foreground">Email</p>
+                    <p className="font-medium">{client.email}</p>
+                  </div>
+                </div>
+              )}
+              {client.address && (
+                <div className="flex items-center gap-3">
+                  <MapPin className="h-4 w-4 text-muted-foreground" />
+                  <div>
+                    <p className="text-sm text-muted-foreground">Address</p>
+                    <p className="font-medium">{client.address}</p>
+                  </div>
+                </div>
+              )}
+              {client.medical_notes && (
+                <div className="pt-4 border-t">
+                  <p className="text-sm text-muted-foreground mb-2">Medical Notes</p>
+                  <p className="text-sm">{client.medical_notes}</p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Assigned Doctors */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Stethoscope className="h-5 w-5" />
+                Assigned Physicians
+              </CardTitle>
+              <CardDescription>Doctors responsible for this client's care</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {doctors.length === 0 ? (
+                <p className="text-sm text-muted-foreground py-4 text-center">No doctors assigned</p>
+              ) : (
+                <div className="space-y-3">
+                  {doctors.map((doctor) => (
+                    <div
+                      key={doctor.id}
+                      className="flex items-center justify-between p-3 rounded-lg border bg-card"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-accent/10">
+                          <Stethoscope className="h-5 w-5 text-accent" />
+                        </div>
+                        <div>
+                          <p className="font-medium">{doctor.name}</p>
+                          {doctor.specialty && (
+                            <p className="text-sm text-muted-foreground">{doctor.specialty}</p>
+                          )}
+                        </div>
+                      </div>
+                      <Button
+                        size="sm"
+                        onClick={() => startChat(doctor.id)}
+                      >
+                        <MessageSquare className="h-4 w-4 mr-2" />
+                        Chat
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    </AppLayout>
+  );
+}
