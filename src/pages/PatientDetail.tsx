@@ -10,6 +10,8 @@ import { supabase } from '@/integrations/supabase/client';
 import { format, parseISO, differenceInYears } from 'date-fns';
 import { PatientDocuments } from '@/components/patients/PatientDocuments';
 import { PatientMedications } from '@/components/patients/PatientMedications';
+import { PatientTasks } from '@/components/patients/PatientTasks';
+import { PatientChatAttachments } from '@/components/patients/PatientChatAttachments';
 
 interface PatientDetails {
   id: string;
@@ -314,8 +316,14 @@ export default function PatientDetail() {
           {/* Medications */}
           <PatientMedications clientId={id!} />
 
+          {/* Tasks */}
+          <PatientTasks clientId={id!} patientName={`${patient.first_name} ${patient.last_name}`} />
+
           {/* Documents */}
           <PatientDocuments clientId={id!} />
+
+          {/* Chat Attachments */}
+          <PatientChatAttachments clientId={id!} />
         </div>
       </div>
     </AppLayout>
