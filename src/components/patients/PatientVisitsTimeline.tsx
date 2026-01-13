@@ -16,7 +16,7 @@ import {
   CalendarClock
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
-import { format, parseISO, isPast, isToday, isFuture } from 'date-fns';
+import { format, parseISO, isPast, isToday, isFuture, startOfDay, endOfDay } from 'date-fns';
 
 interface Visit {
   id: string;
@@ -84,6 +84,14 @@ export function PatientVisitsTimeline({ clientId }: PatientVisitsTimelineProps) 
 
   const getStatusConfig = (status: string, scheduledAt: string) => {
     const date = parseISO(scheduledAt);
+    const now = new Date();
+    const todayStart = startOfDay(now);
+    const todayEnd = endOfDay(now);
+    
+    // Check if visit date falls within today's boundaries
+    const isVisitToday = date >= todayStart && date <= todayEnd;
+    const isVisitFuture = date > todayEnd;
+    const isVisitPast = date < todayStart;
     
     if (status === 'completed') {
       return { 
@@ -112,7 +120,7 @@ export function PatientVisitsTimeline({ clientId }: PatientVisitsTimelineProps) 
         label: 'In Progress'
       };
     }
-    if (isToday(date)) {
+    if (isVisitToday) {
       return { 
         icon: CalendarClock, 
         color: 'text-primary', 
@@ -121,7 +129,7 @@ export function PatientVisitsTimeline({ clientId }: PatientVisitsTimelineProps) 
         label: 'Today'
       };
     }
-    if (isFuture(date)) {
+    if (isVisitFuture) {
       return { 
         icon: Calendar, 
         color: 'text-muted-foreground', 
@@ -140,12 +148,18 @@ export function PatientVisitsTimeline({ clientId }: PatientVisitsTimelineProps) 
     };
   };
 
-  const upcomingVisits = visits.filter(v => 
-    isFuture(parseISO(v.scheduled_at)) || isToday(parseISO(v.scheduled_at))
-  );
-  const pastVisits = visits.filter(v => 
-    isPast(parseISO(v.scheduled_at)) && !isToday(parseISO(v.scheduled_at))
-  );
+  const now = new Date();
+  const todayStart = startOfDay(now);
+  const todayEnd = endOfDay(now);
+  
+  const upcomingVisits = visits.filter(v => {
+    const date = parseISO(v.scheduled_at);
+    return date >= todayStart; // Today or future
+  });
+  const pastVisits = visits.filter(v => {
+    const date = parseISO(v.scheduled_at);
+    return date < todayStart; // Before today
+  });
 
   return (
     <Card className="lg:col-span-2">
