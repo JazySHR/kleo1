@@ -117,7 +117,7 @@ export function AppSidebar() {
             <p className="text-sm font-medium text-sidebar-foreground truncate">
               {profile?.first_name} {profile?.last_name}
             </p>
-            <p className="text-xs text-muted-foreground truncate">{profile?.email}</p>
+            <p className="text-xs text-muted-foreground truncate capitalize">{role}</p>
           </div>
         </div>
         <div className="flex gap-2">
