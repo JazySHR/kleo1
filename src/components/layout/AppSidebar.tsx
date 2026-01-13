@@ -1,4 +1,4 @@
-import { Home, Users, Calendar, MessageSquare, ClipboardList, Settings, LogOut, Shield, Stethoscope, ListTodo } from 'lucide-react';
+import { Home, Users, Calendar, MessageSquare, ClipboardList, Settings, LogOut, Shield, Stethoscope, ListTodo, Sparkles } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
@@ -26,6 +26,7 @@ const roleNavItems = {
     { title: 'Tasks', icon: ClipboardList, path: '/tasks' },
     { title: 'Requests', icon: ListTodo, path: '/requests' },
     { title: 'Messages', icon: MessageSquare, path: '/messages' },
+    { title: 'Ask AI', icon: Sparkles, path: '/ai-assistant' },
   ],
   doctor: [
     { title: 'Dashboard', icon: Home, path: '/dashboard' },
@@ -33,12 +34,14 @@ const roleNavItems = {
     { title: 'Messages', icon: MessageSquare, path: '/messages' },
     { title: 'Requests', icon: ListTodo, path: '/requests' },
     { title: 'Calendar', icon: Calendar, path: '/calendar' },
+    { title: 'Ask AI', icon: Sparkles, path: '/ai-assistant' },
   ],
   patient: [
     { title: 'Dashboard', icon: Home, path: '/dashboard' },
     { title: 'Care Team', icon: Users, path: '/care-team' },
     { title: 'Messages', icon: MessageSquare, path: '/messages' },
     { title: 'Appointments', icon: Calendar, path: '/appointments' },
+    { title: 'Ask AI', icon: Sparkles, path: '/ai-assistant' },
   ],
   admin: [
     { title: 'Dashboard', icon: Home, path: '/dashboard' },
@@ -47,6 +50,7 @@ const roleNavItems = {
     { title: 'Calendar', icon: Calendar, path: '/calendar' },
     { title: 'Tasks', icon: ClipboardList, path: '/tasks' },
     { title: 'Requests', icon: ListTodo, path: '/requests' },
+    { title: 'Ask AI', icon: Sparkles, path: '/ai-assistant' },
     { title: 'Settings', icon: Shield, path: '/admin/settings' },
   ],
 };
