@@ -1,17 +1,20 @@
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { ArrowLeft, Send, Paperclip, Mail, FileText, Image, X, Loader2 } from 'lucide-react';
+import { ArrowLeft, Send, Paperclip, Mail, FileText, Image, X, Loader2, Search, FolderOpen, Download } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { format, parseISO } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { Message } from '@/types/database';
 import { toast } from 'sonner';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { Badge } from '@/components/ui/badge';
 
 interface ThreadInfo {
   id: string;
@@ -32,8 +35,27 @@ export default function ChatView() {
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showSearch, setShowSearch] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  // Filter messages based on search query
+  const filteredMessages = useMemo(() => {
+    if (!searchQuery.trim()) return messages;
+    const query = searchQuery.toLowerCase();
+    return messages.filter(
+      (m) =>
+        m.content?.toLowerCase().includes(query) ||
+        m.file_name?.toLowerCase().includes(query)
+    );
+  }, [messages, searchQuery]);
+
+  // Get all attachment messages
+  const attachmentMessages = useMemo(() => {
+    return messages.filter((m) => m.file_url && m.file_name);
+  }, [messages]);
 
   useEffect(() => {
     if (id && user) {
@@ -363,6 +385,60 @@ export default function ChatView() {
     );
   }
 
+  // Attachment panel item component
+  const AttachmentItem = ({ message }: { message: Message }) => {
+    const [fileUrl, setFileUrl] = useState<string>('');
+    const [loadingUrl, setLoadingUrl] = useState(true);
+
+    useEffect(() => {
+      if (message.file_url) {
+        getFileUrl(message.file_url).then((url) => {
+          setFileUrl(url);
+          setLoadingUrl(false);
+        }).catch(() => {
+          setLoadingUrl(false);
+        });
+      }
+    }, [message.file_url]);
+
+    const isImage = message.file_name ? isImageFile(message.file_name) : false;
+
+    return (
+      <div className="flex items-center gap-3 p-3 rounded-lg border bg-card hover:bg-accent/50 transition-colors">
+        <div className="flex-shrink-0">
+          {isImage ? (
+            <Image className="h-8 w-8 text-muted-foreground" />
+          ) : (
+            <FileText className="h-8 w-8 text-muted-foreground" />
+          )}
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-medium truncate">{message.file_name}</p>
+          <p className="text-xs text-muted-foreground">
+            {format(parseISO(message.created_at), 'MMM d, yyyy h:mm a')}
+          </p>
+          <p className="text-xs text-muted-foreground truncate">
+            From: {getSenderName(message)}
+          </p>
+        </div>
+        {loadingUrl ? (
+          <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+        ) : (
+          <a
+            href={fileUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex-shrink-0"
+          >
+            <Button variant="ghost" size="icon" className="h-8 w-8">
+              <Download className="h-4 w-4" />
+            </Button>
+          </a>
+        )}
+      </div>
+    );
+  };
+
   return (
     <AppLayout>
       <div className="flex flex-col h-[calc(100vh-8rem)]">
@@ -371,22 +447,107 @@ export default function ChatView() {
           <Button variant="ghost" size="icon" onClick={() => navigate('/messages')}>
             <ArrowLeft className="h-4 w-4" />
           </Button>
-          <div>
+          <div className="flex-1">
             <h1 className="font-semibold">{thread.client_name}</h1>
             <p className="text-sm text-muted-foreground">
               Conversation with {thread.doctor_name}
             </p>
           </div>
+          <div className="flex items-center gap-2">
+            {/* Search Toggle */}
+            <Button
+              variant={showSearch ? 'secondary' : 'ghost'}
+              size="icon"
+              onClick={() => {
+                setShowSearch(!showSearch);
+                if (!showSearch) {
+                  setTimeout(() => searchInputRef.current?.focus(), 100);
+                } else {
+                  setSearchQuery('');
+                }
+              }}
+            >
+              <Search className="h-4 w-4" />
+            </Button>
+
+            {/* Attachments Panel */}
+            <Sheet>
+              <SheetTrigger asChild>
+                <Button variant="ghost" size="icon" className="relative">
+                  <FolderOpen className="h-4 w-4" />
+                  {attachmentMessages.length > 0 && (
+                    <Badge
+                      variant="secondary"
+                      className="absolute -top-1 -right-1 h-5 w-5 p-0 flex items-center justify-center text-xs"
+                    >
+                      {attachmentMessages.length}
+                    </Badge>
+                  )}
+                </Button>
+              </SheetTrigger>
+              <SheetContent>
+                <SheetHeader>
+                  <SheetTitle>Shared Attachments</SheetTitle>
+                </SheetHeader>
+                <ScrollArea className="h-[calc(100vh-8rem)] mt-4">
+                  {attachmentMessages.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center h-40 text-muted-foreground">
+                      <FolderOpen className="h-10 w-10 mb-2" />
+                      <p className="text-sm">No attachments shared yet</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-2 pr-4">
+                      {attachmentMessages.map((message) => (
+                        <AttachmentItem key={message.id} message={message} />
+                      ))}
+                    </div>
+                  )}
+                </ScrollArea>
+              </SheetContent>
+            </Sheet>
+          </div>
         </div>
+
+        {/* Search Bar */}
+        {showSearch && (
+          <div className="flex items-center gap-2 py-3 px-1 border-b">
+            <Search className="h-4 w-4 text-muted-foreground" />
+            <Input
+              ref={searchInputRef}
+              placeholder="Search messages..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="flex-1 border-0 focus-visible:ring-0 focus-visible:ring-offset-0"
+            />
+            {searchQuery && (
+              <Badge variant="secondary" className="text-xs">
+                {filteredMessages.length} result{filteredMessages.length !== 1 ? 's' : ''}
+              </Badge>
+            )}
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-6 w-6"
+              onClick={() => {
+                setSearchQuery('');
+                setShowSearch(false);
+              }}
+            >
+              <X className="h-3 w-3" />
+            </Button>
+          </div>
+        )}
 
         {/* Messages */}
         <div className="flex-1 overflow-y-auto py-4 space-y-4">
-          {messages.length === 0 ? (
+          {filteredMessages.length === 0 ? (
             <div className="flex items-center justify-center h-full">
-              <p className="text-muted-foreground">No messages yet. Start the conversation!</p>
+              <p className="text-muted-foreground">
+                {searchQuery ? 'No messages match your search' : 'No messages yet. Start the conversation!'}
+              </p>
             </div>
           ) : (
-            messages.map((message) => {
+            filteredMessages.map((message) => {
               const isOwn = message.sender_id === user?.id;
               return (
                 <div
