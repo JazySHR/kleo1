@@ -42,14 +42,14 @@ All colors MUST be HSL.
 
     --radius: 0.5rem;
 
-    /* Sidebar: Charcoal dark theme */
-    --sidebar-background: 200 15% 15%;
-    --sidebar-foreground: 170 10% 90%;
+    /* Sidebar: Light gray theme for logo visibility */
+    --sidebar-background: 200 10% 96%;
+    --sidebar-foreground: 200 10% 20%;
     --sidebar-primary: 170 52% 48%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 200 15% 22%;
-    --sidebar-accent-foreground: 170 10% 95%;
-    --sidebar-border: 200 10% 25%;
+    --sidebar-accent: 170 30% 90%;
+    --sidebar-accent-foreground: 200 10% 20%;
+    --sidebar-border: 200 10% 88%;
     --sidebar-ring: 170 52% 48%;
   }
 
