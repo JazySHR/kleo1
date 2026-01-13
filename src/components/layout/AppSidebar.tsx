@@ -1,4 +1,4 @@
-import { Home, Users, Calendar, MessageSquare, ClipboardList, Settings, LogOut, Shield, Stethoscope } from 'lucide-react';
+import { Home, Users, Calendar, MessageSquare, ClipboardList, Settings, LogOut, Shield, Stethoscope, ListTodo } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
@@ -24,12 +24,14 @@ const roleNavItems = {
     { title: 'Physicians', icon: Stethoscope, path: '/doctors' },
     { title: 'Calendar', icon: Calendar, path: '/calendar' },
     { title: 'Tasks', icon: ClipboardList, path: '/tasks' },
+    { title: 'Requests', icon: ListTodo, path: '/requests' },
     { title: 'Messages', icon: MessageSquare, path: '/messages' },
   ],
   doctor: [
     { title: 'Dashboard', icon: Home, path: '/dashboard' },
     { title: 'Patients', icon: Users, path: '/patients' },
     { title: 'Messages', icon: MessageSquare, path: '/messages' },
+    { title: 'Requests', icon: ListTodo, path: '/requests' },
     { title: 'Calendar', icon: Calendar, path: '/calendar' },
   ],
   patient: [
@@ -44,6 +46,7 @@ const roleNavItems = {
     { title: 'Physicians', icon: Stethoscope, path: '/doctors' },
     { title: 'Calendar', icon: Calendar, path: '/calendar' },
     { title: 'Tasks', icon: ClipboardList, path: '/tasks' },
+    { title: 'Requests', icon: ListTodo, path: '/requests' },
     { title: 'Settings', icon: Shield, path: '/admin/settings' },
   ],
 };
