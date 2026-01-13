@@ -16,7 +16,7 @@ import {
   CalendarClock
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
-import { format, parseISO, isPast, isToday, isFuture, startOfDay, endOfDay } from 'date-fns';
+import { format, parseISO } from 'date-fns';
 
 interface Visit {
   id: string;
@@ -83,15 +83,15 @@ export function PatientVisitsTimeline({ clientId }: PatientVisitsTimelineProps) 
   };
 
   const getStatusConfig = (status: string, scheduledAt: string) => {
-    const date = parseISO(scheduledAt);
+    const visitDate = parseISO(scheduledAt);
     const now = new Date();
-    const todayStart = startOfDay(now);
-    const todayEnd = endOfDay(now);
     
-    // Check if visit date falls within today's boundaries
-    const isVisitToday = date >= todayStart && date <= todayEnd;
-    const isVisitFuture = date > todayEnd;
-    const isVisitPast = date < todayStart;
+    // Compare only dates (year, month, day) ignoring time
+    const visitDateOnly = new Date(visitDate.getFullYear(), visitDate.getMonth(), visitDate.getDate());
+    const todayDateOnly = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    
+    const isVisitToday = visitDateOnly.getTime() === todayDateOnly.getTime();
+    const isVisitFuture = visitDateOnly.getTime() > todayDateOnly.getTime();
     
     if (status === 'completed') {
       return { 
@@ -149,16 +149,17 @@ export function PatientVisitsTimeline({ clientId }: PatientVisitsTimelineProps) 
   };
 
   const now = new Date();
-  const todayStart = startOfDay(now);
-  const todayEnd = endOfDay(now);
+  const todayDateOnly = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   
   const upcomingVisits = visits.filter(v => {
-    const date = parseISO(v.scheduled_at);
-    return date >= todayStart; // Today or future
+    const visitDate = parseISO(v.scheduled_at);
+    const visitDateOnly = new Date(visitDate.getFullYear(), visitDate.getMonth(), visitDate.getDate());
+    return visitDateOnly.getTime() >= todayDateOnly.getTime(); // Today or future
   });
   const pastVisits = visits.filter(v => {
-    const date = parseISO(v.scheduled_at);
-    return date < todayStart; // Before today
+    const visitDate = parseISO(v.scheduled_at);
+    const visitDateOnly = new Date(visitDate.getFullYear(), visitDate.getMonth(), visitDate.getDate());
+    return visitDateOnly.getTime() < todayDateOnly.getTime(); // Before today
   });
 
   return (
