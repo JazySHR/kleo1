@@ -69,6 +69,37 @@ export default function Messages() {
         (doctorProfiles || []).map((p: any) => [p.user_id, p])
       );
 
+      // Fetch unread counts and last messages for each thread
+      const threadIds = (threadsData || []).map((t) => t.id);
+      
+      // Get unread messages (not sent by current user and not read)
+      const { data: unreadData } = await supabase
+        .from('messages')
+        .select('thread_id')
+        .in('thread_id', threadIds)
+        .neq('sender_id', user!.id)
+        .eq('is_read', false);
+
+      // Count unread per thread
+      const unreadCounts = new Map<string, number>();
+      (unreadData || []).forEach((msg) => {
+        unreadCounts.set(msg.thread_id, (unreadCounts.get(msg.thread_id) || 0) + 1);
+      });
+
+      // Get last message for each thread
+      const { data: lastMessages } = await supabase
+        .from('messages')
+        .select('thread_id, content, created_at')
+        .in('thread_id', threadIds)
+        .order('created_at', { ascending: false });
+
+      const lastMessageMap = new Map<string, string>();
+      (lastMessages || []).forEach((msg) => {
+        if (!lastMessageMap.has(msg.thread_id)) {
+          lastMessageMap.set(msg.thread_id, msg.content?.substring(0, 50) + (msg.content?.length > 50 ? '...' : '') || 'Attachment');
+        }
+      });
+
       setThreads(
         (threadsData || []).map((t) => {
           const doctorProfile = profileMap.get(t.doctor_id);
@@ -81,8 +112,8 @@ export default function Messages() {
               ? `Dr. ${doctorProfile.first_name} ${doctorProfile.last_name}`
               : 'Unknown',
             updated_at: t.updated_at,
-            unread_count: 0,
-            last_message: 'Click to view conversation',
+            unread_count: unreadCounts.get(t.id) || 0,
+            last_message: lastMessageMap.get(t.id) || 'No messages yet',
           };
         })
       );
@@ -162,35 +193,50 @@ export default function Messages() {
             filteredThreads.map((thread) => (
               <Card
                 key={thread.id}
-                className="cursor-pointer hover:bg-accent/50 transition-colors"
+                className={`cursor-pointer hover:bg-accent/50 transition-colors ${
+                  thread.unread_count > 0 ? 'border-primary/50 bg-primary/5' : ''
+                }`}
                 onClick={() => navigate(`/messages/${thread.id}`)}
               >
                 <CardContent className="p-4">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-4">
-                      <Avatar className="h-12 w-12">
-                        <AvatarFallback className="bg-primary/10 text-primary">
-                          <Users className="h-5 w-5" />
-                        </AvatarFallback>
-                      </Avatar>
+                      <div className="relative">
+                        <Avatar className="h-12 w-12">
+                          <AvatarFallback className={`${
+                            thread.unread_count > 0 ? 'bg-primary text-primary-foreground' : 'bg-primary/10 text-primary'
+                          }`}>
+                            <Users className="h-5 w-5" />
+                          </AvatarFallback>
+                        </Avatar>
+                        {thread.unread_count > 0 && (
+                          <span className="absolute -top-1 -right-1 h-5 w-5 rounded-full bg-destructive text-destructive-foreground text-xs flex items-center justify-center font-medium">
+                            {thread.unread_count > 9 ? '9+' : thread.unread_count}
+                          </span>
+                        )}
+                      </div>
                       <div>
-                        <h3 className="font-medium">{thread.client_name}</h3>
+                        <h3 className={`font-medium ${thread.unread_count > 0 ? 'font-semibold' : ''}`}>
+                          {thread.client_name}
+                        </h3>
                         <p className="text-sm text-muted-foreground">
                           with {thread.doctor_name}
                         </p>
                         {thread.last_message && (
-                          <p className="text-sm text-muted-foreground line-clamp-1 mt-1">
+                          <p className={`text-sm line-clamp-1 mt-1 ${
+                            thread.unread_count > 0 ? 'text-foreground font-medium' : 'text-muted-foreground'
+                          }`}>
                             {thread.last_message}
                           </p>
                         )}
                       </div>
                     </div>
                     <div className="flex flex-col items-end gap-2">
-                      <p className="text-xs text-muted-foreground">
+                      <p className={`text-xs ${thread.unread_count > 0 ? 'text-primary font-medium' : 'text-muted-foreground'}`}>
                         {format(parseISO(thread.updated_at), 'MMM d, h:mm a')}
                       </p>
                       {thread.unread_count > 0 && (
-                        <Badge variant="destructive">
+                        <Badge variant="destructive" className="animate-pulse">
                           {thread.unread_count} new
                         </Badge>
                       )}

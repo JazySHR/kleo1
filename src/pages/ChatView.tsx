@@ -75,6 +75,33 @@ export default function ChatView() {
     scrollToBottom();
   }, [messages]);
 
+  // Mark messages as read when viewing the conversation
+  useEffect(() => {
+    if (id && user && messages.length > 0) {
+      markMessagesAsRead();
+    }
+  }, [id, user, messages]);
+
+  const markMessagesAsRead = async () => {
+    if (!id || !user) return;
+    
+    // Mark all unread messages from others as read
+    const unreadMessageIds = messages
+      .filter(m => m.sender_id !== user.id && !m.is_read)
+      .map(m => m.id);
+    
+    if (unreadMessageIds.length === 0) return;
+
+    try {
+      await supabase
+        .from('messages')
+        .update({ is_read: true })
+        .in('id', unreadMessageIds);
+    } catch (error) {
+      console.error('Error marking messages as read:', error);
+    }
+  };
+
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
