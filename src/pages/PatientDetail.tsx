@@ -4,7 +4,7 @@ import { AppLayout } from '@/components/layout/AppLayout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { ArrowLeft, MessageSquare, Phone, Mail, MapPin, Calendar, Stethoscope, FileText } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { format, parseISO, differenceInYears } from 'date-fns';
@@ -13,6 +13,7 @@ import { PatientMedications } from '@/components/patients/PatientMedications';
 import { PatientTasks } from '@/components/patients/PatientTasks';
 import { PatientChatAttachments } from '@/components/patients/PatientChatAttachments';
 import { PatientVisitsTimeline } from '@/components/patients/PatientVisitsTimeline';
+import { getPatientAvatar } from '@/lib/patientAvatars';
 
 interface PatientDetails {
   id: string;
@@ -183,6 +184,7 @@ export default function PatientDetail() {
           </Button>
           <div className="flex items-center gap-4">
             <Avatar className="h-16 w-16">
+              <AvatarImage src={getPatientAvatar(patient.first_name)} alt={`${patient.first_name} ${patient.last_name}`} />
               <AvatarFallback className="bg-primary/10 text-primary text-xl">
                 {patient.first_name[0]}{patient.last_name[0]}
               </AvatarFallback>
