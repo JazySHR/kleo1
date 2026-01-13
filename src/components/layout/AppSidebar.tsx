@@ -1,4 +1,4 @@
-import { Home, Users, Calendar, MessageSquare, ClipboardList, Settings, LogOut, UserCircle, Shield, Stethoscope } from 'lucide-react';
+import { Home, Users, Calendar, MessageSquare, ClipboardList, Settings, LogOut, Shield, Stethoscope } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/sidebar';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
+import santexLogo from '@/assets/santex-logo.png';
 
 const roleNavItems = {
   caregiver: [
@@ -64,16 +65,15 @@ export function AppSidebar() {
 
   return (
     <Sidebar>
-      <SidebarHeader className="border-b border-sidebar-border px-4 py-3">
+      <SidebarHeader className="border-b border-sidebar-border px-4 py-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary text-primary-foreground font-bold">
-            CC
-          </div>
-          <div>
-            <h2 className="text-lg font-semibold text-sidebar-foreground">CareConnect</h2>
-            <p className="text-xs text-muted-foreground capitalize">{role} Portal</p>
-          </div>
+          <img 
+            src={santexLogo} 
+            alt="SanTex Logo" 
+            className="h-10 w-auto"
+          />
         </div>
+        <p className="text-xs text-sidebar-foreground/60 capitalize mt-1">{role} Portal</p>
       </SidebarHeader>
       
       <SidebarContent>
