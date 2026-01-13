@@ -35,13 +35,14 @@ export default function Messages() {
 
   const fetchThreads = async () => {
     try {
+      // Fetch threads (clients FK works, doctor_id does not have FK to profiles)
       let query = supabase
         .from('chat_threads')
         .select(`
           id,
           updated_at,
-          clients:client_id (first_name, last_name),
-          profiles:doctor_id (first_name, last_name)
+          doctor_id,
+          clients:client_id (first_name, last_name)
         `)
         .order('updated_at', { ascending: false });
 
@@ -49,17 +50,42 @@ export default function Messages() {
         query = query.eq('doctor_id', user!.id);
       }
 
-      const { data: threadsData } = await query;
+      const { data: threadsData, error: threadsError } = await query;
 
-      setThreads(threadsData?.map(t => ({
-        id: t.id,
-        client_name: t.clients ? `${(t.clients as any).first_name} ${(t.clients as any).last_name}` : 'Unknown',
-        doctor_name: t.profiles ? `Dr. ${(t.profiles as any).first_name} ${(t.profiles as any).last_name}` : 'Unknown',
-        updated_at: t.updated_at,
-        unread_count: 0,
-        last_message: 'Click to view conversation',
-      })) || []);
+      if (threadsError) throw threadsError;
 
+      // Fetch doctor profiles separately
+      const doctorIds = [...new Set((threadsData || []).map((t) => t.doctor_id))];
+      const { data: doctorProfiles, error: profilesError } = doctorIds.length
+        ? await supabase
+            .from('profiles')
+            .select('user_id, first_name, last_name')
+            .in('user_id', doctorIds)
+        : { data: [], error: null };
+
+      if (profilesError) throw profilesError;
+
+      const profileMap = new Map(
+        (doctorProfiles || []).map((p: any) => [p.user_id, p])
+      );
+
+      setThreads(
+        (threadsData || []).map((t) => {
+          const doctorProfile = profileMap.get(t.doctor_id);
+          return {
+            id: t.id,
+            client_name: t.clients
+              ? `${(t.clients as any).first_name} ${(t.clients as any).last_name}`
+              : 'Unknown',
+            doctor_name: doctorProfile
+              ? `Dr. ${doctorProfile.first_name} ${doctorProfile.last_name}`
+              : 'Unknown',
+            updated_at: t.updated_at,
+            unread_count: 0,
+            last_message: 'Click to view conversation',
+          };
+        })
+      );
     } catch (error) {
       console.error('Error fetching threads:', error);
     } finally {

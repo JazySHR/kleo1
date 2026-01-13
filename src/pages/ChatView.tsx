@@ -48,26 +48,34 @@ export default function ChatView() {
 
   const fetchThreadData = async () => {
     try {
-      // Fetch thread info
-      const { data: threadData } = await supabase
+      // Fetch thread info (clients FK works, doctor_id does not have FK to profiles)
+      const { data: threadData, error: threadError } = await supabase
         .from('chat_threads')
         .select(`
           id,
           doctor_id,
-          clients:client_id (first_name, last_name),
-          profiles:doctor_id (first_name, last_name)
+          clients:client_id (first_name, last_name)
         `)
         .eq('id', id)
         .single();
 
+      if (threadError) throw threadError;
+
       if (threadData) {
+        // Fetch doctor profile separately
+        const { data: doctorProfile } = await supabase
+          .from('profiles')
+          .select('first_name, last_name')
+          .eq('user_id', threadData.doctor_id)
+          .single();
+
         setThread({
           id: threadData.id,
-          client_name: threadData.clients 
-            ? `${(threadData.clients as any).first_name} ${(threadData.clients as any).last_name}` 
+          client_name: threadData.clients
+            ? `${(threadData.clients as any).first_name} ${(threadData.clients as any).last_name}`
             : 'Unknown',
-          doctor_name: threadData.profiles 
-            ? `Dr. ${(threadData.profiles as any).first_name} ${(threadData.profiles as any).last_name}` 
+          doctor_name: doctorProfile
+            ? `Dr. ${doctorProfile.first_name} ${doctorProfile.last_name}`
             : 'Unknown',
           doctor_id: threadData.doctor_id,
         });
