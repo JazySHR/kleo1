@@ -5,10 +5,11 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Search, Users, MessageSquare, Plus, MapPin, Phone } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
+import { getPatientAvatar } from '@/lib/patientAvatars';
 
 interface PatientListItem {
   id: string;
@@ -181,6 +182,7 @@ export default function Patients() {
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-4">
                       <Avatar className="h-12 w-12">
+                        <AvatarImage src={getPatientAvatar(patient.first_name)} alt={`${patient.first_name} ${patient.last_name}`} />
                         <AvatarFallback className="bg-primary/10 text-primary">
                           {patient.first_name[0]}{patient.last_name[0]}
                         </AvatarFallback>
