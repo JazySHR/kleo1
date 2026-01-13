@@ -9,6 +9,8 @@ import { ArrowLeft, Clock, Calendar, MapPin, Users, FileText, CheckCircle, XCirc
 import { supabase } from '@/integrations/supabase/client';
 import { format, parseISO } from 'date-fns';
 import { useToast } from '@/hooks/use-toast';
+import { VisitTasks } from '@/components/visits/VisitTasks';
+import { VisitNotes } from '@/components/visits/VisitNotes';
 
 interface VisitDetails {
   id: string;
@@ -146,12 +148,16 @@ export default function VisitDetail() {
     );
   }
 
+  const handleNotesUpdated = (newNotes: string) => {
+    setVisit(prev => prev ? { ...prev, notes: newNotes } : null);
+  };
+
   const scheduledDate = parseISO(visit.scheduled_at);
   const endTime = new Date(scheduledDate.getTime() + visit.duration_minutes * 60000);
 
   return (
     <AppLayout>
-      <div className="space-y-6 max-w-3xl">
+      <div className="space-y-6 max-w-4xl">
         {/* Header */}
         <div className="flex items-center gap-4">
           <Button variant="ghost" size="icon" onClick={() => navigate(-1)}>
@@ -168,126 +174,134 @@ export default function VisitDetail() {
           </div>
         </div>
 
-        {/* Visit Details */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Calendar className="h-5 w-5" />
-              Visit Details
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="flex items-center gap-3">
-                <Calendar className="h-4 w-4 text-muted-foreground" />
-                <div>
-                  <p className="text-sm text-muted-foreground">Date</p>
-                  <p className="font-medium">{format(scheduledDate, 'EEEE, MMMM d, yyyy')}</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-3">
-                <Clock className="h-4 w-4 text-muted-foreground" />
-                <div>
-                  <p className="text-sm text-muted-foreground">Time</p>
-                  <p className="font-medium">
-                    {format(scheduledDate, 'h:mm a')} - {format(endTime, 'h:mm a')}
-                    <span className="text-muted-foreground ml-2">({visit.duration_minutes} min)</span>
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {visit.description && (
-              <div className="pt-4 border-t">
-                <p className="text-sm text-muted-foreground mb-1">Description</p>
-                <p className="text-sm">{visit.description}</p>
-              </div>
-            )}
-
-            {visit.notes && (
-              <div className="pt-4 border-t">
-                <p className="text-sm text-muted-foreground mb-1 flex items-center gap-1">
-                  <FileText className="h-3 w-3" />
-                  Notes
-                </p>
-                <p className="text-sm whitespace-pre-wrap">{visit.notes}</p>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Patient Information */}
-        {visit.patient && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          {/* Visit Details */}
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
-                <Users className="h-5 w-5" />
-                Patient
+                <Calendar className="h-5 w-5" />
+                Visit Details
               </CardTitle>
             </CardHeader>
-            <CardContent>
-              <div 
-                className="flex items-center gap-4 p-4 rounded-lg border bg-card hover:bg-accent/50 transition-colors cursor-pointer"
-                onClick={() => navigate(`/patients/${visit.patient!.id}`)}
-              >
-                <Avatar className="h-12 w-12">
-                  <AvatarFallback className="bg-primary/10 text-primary">
-                    {visit.patient.first_name[0]}{visit.patient.last_name[0]}
-                  </AvatarFallback>
-                </Avatar>
-                <div className="flex-1">
-                  <p className="font-medium">{visit.patient.first_name} {visit.patient.last_name}</p>
-                  {visit.patient.address && (
-                    <p className="text-sm text-muted-foreground flex items-center gap-1 mt-1">
-                      <MapPin className="h-3 w-3" />
-                      {visit.patient.address}
-                    </p>
-                  )}
-                  {visit.patient.phone && (
-                    <p className="text-sm text-muted-foreground mt-1">{visit.patient.phone}</p>
-                  )}
+            <CardContent className="space-y-4">
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="flex items-center gap-3">
+                  <Calendar className="h-4 w-4 text-muted-foreground" />
+                  <div>
+                    <p className="text-sm text-muted-foreground">Date</p>
+                    <p className="font-medium">{format(scheduledDate, 'EEEE, MMMM d, yyyy')}</p>
+                  </div>
                 </div>
-                <Button variant="outline" size="sm">View Patient</Button>
+                <div className="flex items-center gap-3">
+                  <Clock className="h-4 w-4 text-muted-foreground" />
+                  <div>
+                    <p className="text-sm text-muted-foreground">Time</p>
+                    <p className="font-medium">
+                      {format(scheduledDate, 'h:mm a')} - {format(endTime, 'h:mm a')}
+                      <span className="text-muted-foreground ml-2">({visit.duration_minutes} min)</span>
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {visit.description && (
+                <div className="pt-4 border-t">
+                  <p className="text-sm text-muted-foreground mb-1">Description</p>
+                  <p className="text-sm">{visit.description}</p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Patient Information */}
+          {visit.patient && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Users className="h-5 w-5" />
+                  Patient
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div 
+                  className="flex items-center gap-4 p-4 rounded-lg border bg-card hover:bg-accent/50 transition-colors cursor-pointer"
+                  onClick={() => navigate(`/patients/${visit.patient!.id}`)}
+                >
+                  <Avatar className="h-12 w-12">
+                    <AvatarFallback className="bg-primary/10 text-primary">
+                      {visit.patient.first_name[0]}{visit.patient.last_name[0]}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="flex-1">
+                    <p className="font-medium">{visit.patient.first_name} {visit.patient.last_name}</p>
+                    {visit.patient.address && (
+                      <p className="text-sm text-muted-foreground flex items-center gap-1 mt-1">
+                        <MapPin className="h-3 w-3" />
+                        {visit.patient.address}
+                      </p>
+                    )}
+                    {visit.patient.phone && (
+                      <p className="text-sm text-muted-foreground mt-1">{visit.patient.phone}</p>
+                    )}
+                  </div>
+                  <Button variant="outline" size="sm">View</Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Visit Notes with Audio Recording */}
+          <VisitNotes 
+            visitId={visit.id} 
+            initialNotes={visit.notes} 
+            onNotesUpdated={handleNotesUpdated}
+          />
+
+          {/* Patient Tasks */}
+          {visit.patient && (
+            <VisitTasks 
+              visitId={visit.id}
+              clientId={visit.patient.id}
+              patientName={`${visit.patient.first_name} ${visit.patient.last_name}`}
+            />
+          )}
+
+          {/* Actions */}
+          <Card className="lg:col-span-2">
+            <CardHeader>
+              <CardTitle>Actions</CardTitle>
+              <CardDescription>Update visit status</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="flex flex-wrap gap-3">
+                {visit.status === 'scheduled' && (
+                  <>
+                    <Button onClick={() => updateVisitStatus('in_progress')}>
+                      <Play className="h-4 w-4 mr-2" />
+                      Start Visit
+                    </Button>
+                    <Button variant="outline" onClick={() => updateVisitStatus('cancelled')}>
+                      <XCircle className="h-4 w-4 mr-2" />
+                      Cancel Visit
+                    </Button>
+                  </>
+                )}
+                {visit.status === 'in_progress' && (
+                  <Button onClick={() => updateVisitStatus('completed')}>
+                    <CheckCircle className="h-4 w-4 mr-2" />
+                    Complete Visit
+                  </Button>
+                )}
+                {(visit.status === 'completed' || visit.status === 'cancelled') && (
+                  <Button variant="outline" onClick={() => updateVisitStatus('scheduled')}>
+                    <Clock className="h-4 w-4 mr-2" />
+                    Reschedule
+                  </Button>
+                )}
               </div>
             </CardContent>
           </Card>
-        )}
-
-        {/* Actions */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Actions</CardTitle>
-            <CardDescription>Update visit status</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="flex flex-wrap gap-3">
-              {visit.status === 'scheduled' && (
-                <>
-                  <Button onClick={() => updateVisitStatus('in_progress')}>
-                    <Play className="h-4 w-4 mr-2" />
-                    Start Visit
-                  </Button>
-                  <Button variant="outline" onClick={() => updateVisitStatus('cancelled')}>
-                    <XCircle className="h-4 w-4 mr-2" />
-                    Cancel Visit
-                  </Button>
-                </>
-              )}
-              {visit.status === 'in_progress' && (
-                <Button onClick={() => updateVisitStatus('completed')}>
-                  <CheckCircle className="h-4 w-4 mr-2" />
-                  Complete Visit
-                </Button>
-              )}
-              {(visit.status === 'completed' || visit.status === 'cancelled') && (
-                <Button variant="outline" onClick={() => updateVisitStatus('scheduled')}>
-                  <Clock className="h-4 w-4 mr-2" />
-                  Reschedule
-                </Button>
-              )}
-            </div>
-          </CardContent>
-        </Card>
+        </div>
       </div>
     </AppLayout>
   );
