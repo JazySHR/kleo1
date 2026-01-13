@@ -2,10 +2,9 @@ import { useState, useRef, useEffect } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { FileText, Mic, Square, Play, Pause, Trash2, Save, Loader2 } from 'lucide-react';
+import { FileText, Mic, Square, Save, Loader2 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
-import { format } from 'date-fns';
 
 interface VisitNotesProps {
   visitId: string;
@@ -13,13 +12,8 @@ interface VisitNotesProps {
   onNotesUpdated: (notes: string) => void;
 }
 
-interface AudioRecording {
-  id: string;
-  blob: Blob;
-  url: string;
-  duration: number;
-  timestamp: Date;
-}
+// Check for browser speech recognition support
+const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
 
 export function VisitNotes({ visitId, initialNotes, onNotesUpdated }: VisitNotesProps) {
   const { toast } = useToast();
@@ -27,21 +21,30 @@ export function VisitNotes({ visitId, initialNotes, onNotesUpdated }: VisitNotes
   const [saving, setSaving] = useState(false);
   const [hasChanges, setHasChanges] = useState(false);
   
-  // Audio recording state
+  // Speech recognition state
   const [isRecording, setIsRecording] = useState(false);
-  const [recordings, setRecordings] = useState<AudioRecording[]>([]);
-  const [playingId, setPlayingId] = useState<string | null>(null);
+  const [interimTranscript, setInterimTranscript] = useState('');
   const [recordingDuration, setRecordingDuration] = useState(0);
   
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const audioChunksRef = useRef<Blob[]>([]);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const recognitionRef = useRef<any>(null);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
     setNotes(initialNotes || '');
     setHasChanges(false);
   }, [initialNotes]);
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      if (recognitionRef.current) {
+        recognitionRef.current.stop();
+      }
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+      }
+    };
+  }, []);
 
   const handleNotesChange = (value: string) => {
     setNotes(value);
@@ -69,109 +72,105 @@ export function VisitNotes({ visitId, initialNotes, onNotesUpdated }: VisitNotes
     }
   };
 
-  const startRecording = async () => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mediaRecorder = new MediaRecorder(stream);
-      mediaRecorderRef.current = mediaRecorder;
-      audioChunksRef.current = [];
-      setRecordingDuration(0);
+  const startRecording = () => {
+    if (!SpeechRecognition) {
+      toast({ 
+        title: 'Speech recognition not supported', 
+        description: 'Please use Chrome, Edge, or Safari for voice notes',
+        variant: 'destructive' 
+      });
+      return;
+    }
 
-      mediaRecorder.ondataavailable = (event) => {
-        if (event.data.size > 0) {
-          audioChunksRef.current.push(event.data);
+    try {
+      const recognition = new SpeechRecognition();
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.lang = 'en-US';
+
+      let finalTranscriptBuffer = '';
+
+      recognition.onstart = () => {
+        setIsRecording(true);
+        setRecordingDuration(0);
+        setInterimTranscript('');
+        finalTranscriptBuffer = '';
+        
+        // Start duration timer
+        timerRef.current = setInterval(() => {
+          setRecordingDuration(prev => prev + 1);
+        }, 1000);
+      };
+
+      recognition.onresult = (event: any) => {
+        let interim = '';
+        let final = '';
+
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const transcript = event.results[i][0].transcript;
+          if (event.results[i].isFinal) {
+            final += transcript;
+          } else {
+            interim += transcript;
+          }
+        }
+
+        if (final) {
+          finalTranscriptBuffer += final;
+        }
+        setInterimTranscript(finalTranscriptBuffer + interim);
+      };
+
+      recognition.onerror = (event: any) => {
+        console.error('Speech recognition error:', event.error);
+        if (event.error !== 'no-speech') {
+          toast({ 
+            title: 'Recording error', 
+            description: event.error === 'not-allowed' 
+              ? 'Microphone access denied. Please allow microphone access.'
+              : `Error: ${event.error}`,
+            variant: 'destructive' 
+          });
+        }
+        stopRecording();
+      };
+
+      recognition.onend = () => {
+        // Recognition ended, finalize if we have content
+        if (finalTranscriptBuffer.trim() || interimTranscript.trim()) {
+          const transcribedText = (finalTranscriptBuffer || interimTranscript).trim();
+          if (transcribedText) {
+            const separator = notes.trim() ? '\n\n' : '';
+            const newNotes = notes + separator + transcribedText;
+            handleNotesChange(newNotes);
+            toast({ title: 'Voice note added to notes' });
+          }
+        }
+        
+        setIsRecording(false);
+        setInterimTranscript('');
+        
+        if (timerRef.current) {
+          clearInterval(timerRef.current);
+          timerRef.current = null;
         }
       };
 
-      mediaRecorder.onstop = () => {
-        const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
-        const audioUrl = URL.createObjectURL(audioBlob);
-        
-        const newRecording: AudioRecording = {
-          id: crypto.randomUUID(),
-          blob: audioBlob,
-          url: audioUrl,
-          duration: recordingDuration,
-          timestamp: new Date(),
-        };
-        
-        setRecordings(prev => [...prev, newRecording]);
-        
-        // Stop all tracks
-        stream.getTracks().forEach(track => track.stop());
-      };
-
-      mediaRecorder.start(100);
-      setIsRecording(true);
-
-      // Start duration timer
-      timerRef.current = setInterval(() => {
-        setRecordingDuration(prev => prev + 1);
-      }, 1000);
+      recognitionRef.current = recognition;
+      recognition.start();
     } catch (error) {
       console.error('Error starting recording:', error);
       toast({ 
-        title: 'Microphone access denied', 
-        description: 'Please allow microphone access to record audio notes',
+        title: 'Failed to start recording', 
         variant: 'destructive' 
       });
     }
   };
 
   const stopRecording = () => {
-    if (mediaRecorderRef.current && isRecording) {
-      mediaRecorderRef.current.stop();
-      setIsRecording(false);
-      
-      if (timerRef.current) {
-        clearInterval(timerRef.current);
-        timerRef.current = null;
-      }
-    }
-  };
-
-  const playRecording = (recording: AudioRecording) => {
-    if (audioRef.current) {
-      audioRef.current.pause();
-    }
-
-    if (playingId === recording.id) {
-      setPlayingId(null);
-      return;
-    }
-
-    const audio = new Audio(recording.url);
-    audioRef.current = audio;
-    
-    audio.onended = () => {
-      setPlayingId(null);
-    };
-    
-    audio.play();
-    setPlayingId(recording.id);
-  };
-
-  const deleteRecording = (id: string) => {
-    const recording = recordings.find(r => r.id === id);
-    if (recording) {
-      URL.revokeObjectURL(recording.url);
-    }
-    setRecordings(prev => prev.filter(r => r.id !== id));
-    
-    if (playingId === id && audioRef.current) {
-      audioRef.current.pause();
-      setPlayingId(null);
-    }
-  };
-
-  const appendTranscriptionToNotes = (recordingId: string) => {
-    const recording = recordings.find(r => r.id === recordingId);
-    if (recording) {
-      const timestamp = format(recording.timestamp, 'MMM d, h:mm a');
-      const durationStr = formatDuration(recording.duration);
-      const noteEntry = `\n\n[Audio Note - ${timestamp} (${durationStr})]`;
-      handleNotesChange(notes + noteEntry);
-      toast({ title: 'Audio note reference added' });
+    if (recognitionRef.current) {
+      recognitionRef.current.stop();
+      recognitionRef.current = null;
     }
   };
 
@@ -180,6 +179,8 @@ export function VisitNotes({ visitId, initialNotes, onNotesUpdated }: VisitNotes
     const secs = seconds % 60;
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
+
+  const speechSupported = !!SpeechRecognition;
 
   return (
     <Card>
@@ -190,7 +191,7 @@ export function VisitNotes({ visitId, initialNotes, onNotesUpdated }: VisitNotes
               <FileText className="h-5 w-5" />
               Visit Notes
             </CardTitle>
-            <CardDescription>Add notes and audio recordings for this visit</CardDescription>
+            <CardDescription>Add notes using text or voice dictation</CardDescription>
           </div>
           <Button 
             size="sm" 
@@ -212,11 +213,11 @@ export function VisitNotes({ visitId, initialNotes, onNotesUpdated }: VisitNotes
           placeholder="Add notes about this visit..."
           value={notes}
           onChange={(e) => handleNotesChange(e.target.value)}
-          rows={6}
+          rows={8}
           className="resize-none"
         />
 
-        {/* Audio Recording Section */}
+        {/* Voice Recording Section */}
         <div className="space-y-3">
           <div className="flex items-center gap-3">
             {isRecording ? (
@@ -233,70 +234,32 @@ export function VisitNotes({ visitId, initialNotes, onNotesUpdated }: VisitNotes
                 variant="outline" 
                 size="sm"
                 onClick={startRecording}
+                disabled={!speechSupported}
               >
                 <Mic className="h-4 w-4 mr-2" />
-                Record Audio Note
+                {speechSupported ? 'Dictate Notes' : 'Speech not supported'}
               </Button>
             )}
             {isRecording && (
               <span className="flex items-center gap-2 text-sm text-destructive">
                 <span className="h-2 w-2 rounded-full bg-destructive animate-pulse" />
-                Recording...
+                Listening... speak now
               </span>
             )}
           </div>
 
-          {/* Recordings List */}
-          {recordings.length > 0 && (
-            <div className="space-y-2">
-              <p className="text-sm font-medium text-muted-foreground">Audio Recordings</p>
-              {recordings.map((recording) => (
-                <div 
-                  key={recording.id}
-                  className="flex items-center justify-between p-3 rounded-lg border bg-muted/30"
-                >
-                  <div className="flex items-center gap-3">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8"
-                      onClick={() => playRecording(recording)}
-                    >
-                      {playingId === recording.id ? (
-                        <Pause className="h-4 w-4" />
-                      ) : (
-                        <Play className="h-4 w-4" />
-                      )}
-                    </Button>
-                    <div>
-                      <p className="text-sm font-medium">
-                        {format(recording.timestamp, 'h:mm a')}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {formatDuration(recording.duration)}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => appendTranscriptionToNotes(recording.id)}
-                    >
-                      Add to Notes
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8 text-destructive hover:text-destructive"
-                      onClick={() => deleteRecording(recording.id)}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </div>
-                </div>
-              ))}
+          {/* Live Transcription Preview */}
+          {isRecording && interimTranscript && (
+            <div className="p-3 rounded-lg border bg-muted/30">
+              <p className="text-xs text-muted-foreground mb-1">Live transcription:</p>
+              <p className="text-sm italic">{interimTranscript}</p>
             </div>
+          )}
+
+          {!speechSupported && (
+            <p className="text-xs text-muted-foreground">
+              Voice dictation requires Chrome, Edge, or Safari browser.
+            </p>
           )}
         </div>
       </CardContent>
