@@ -5,18 +5,20 @@ import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { ArrowLeft, Send, Paperclip, Mail } from 'lucide-react';
+import { ArrowLeft, Send, Paperclip, Mail, FileText, Image, X, Loader2 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { format, parseISO } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { Message } from '@/types/database';
+import { toast } from 'sonner';
 
 interface ThreadInfo {
   id: string;
   client_name: string;
   doctor_name: string;
   doctor_id: string;
+  client_id: string;
 }
 
 export default function ChatView() {
@@ -28,7 +30,10 @@ export default function ChatView() {
   const [newMessage, setNewMessage] = useState('');
   const [sending, setSending] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [uploading, setUploading] = useState(false);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (id && user) {
@@ -54,6 +59,7 @@ export default function ChatView() {
         .select(`
           id,
           doctor_id,
+          client_id,
           clients:client_id (first_name, last_name)
         `)
         .eq('id', id)
@@ -71,6 +77,7 @@ export default function ChatView() {
 
         setThread({
           id: threadData.id,
+          client_id: threadData.client_id,
           client_name: threadData.clients
             ? `${(threadData.clients as any).first_name} ${(threadData.clients as any).last_name}`
             : 'Unknown',
@@ -118,24 +125,95 @@ export default function ChatView() {
     };
   };
 
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      // Max 10MB
+      if (file.size > 10 * 1024 * 1024) {
+        toast.error('File too large', { description: 'Maximum file size is 10MB' });
+        return;
+      }
+      setSelectedFile(file);
+    }
+  };
+
+  const removeSelectedFile = () => {
+    setSelectedFile(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  const uploadFile = async (file: File): Promise<{ url: string; name: string } | null> => {
+    if (!user) return null;
+
+    const fileExt = file.name.split('.').pop();
+    const fileName = `${user.id}/${id}/${Date.now()}.${fileExt}`;
+
+    const { data, error } = await supabase.storage
+      .from('chat-attachments')
+      .upload(fileName, file);
+
+    if (error) {
+      console.error('Upload error:', error);
+      throw error;
+    }
+
+    const { data: urlData } = supabase.storage
+      .from('chat-attachments')
+      .getPublicUrl(data.path);
+
+    // For private buckets, we need to create a signed URL
+    const { data: signedData } = await supabase.storage
+      .from('chat-attachments')
+      .createSignedUrl(data.path, 60 * 60 * 24 * 7); // 7 days
+
+    return {
+      url: signedData?.signedUrl || urlData.publicUrl,
+      name: file.name,
+    };
+  };
+
   const sendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newMessage.trim() || !user || !role) return;
+    if ((!newMessage.trim() && !selectedFile) || !user || !role) return;
 
     setSending(true);
+    setUploading(!!selectedFile);
+
     try {
+      let fileUrl: string | null = null;
+      let fileName: string | null = null;
+      let messageType = 'text';
+
+      if (selectedFile) {
+        const uploadResult = await uploadFile(selectedFile);
+        if (uploadResult) {
+          fileUrl = uploadResult.url;
+          fileName = uploadResult.name;
+          messageType = 'file';
+        }
+      }
+
       const { error } = await supabase
         .from('messages')
         .insert({
           thread_id: id,
           sender_id: user.id,
           sender_type: role,
-          message_type: 'text',
-          content: newMessage.trim(),
+          message_type: messageType,
+          content: newMessage.trim() || fileName || 'Attachment',
+          file_url: fileUrl,
+          file_name: fileName,
         });
 
       if (error) throw error;
+      
       setNewMessage('');
+      setSelectedFile(null);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
 
       // Update thread updated_at
       await supabase
@@ -145,8 +223,10 @@ export default function ChatView() {
 
     } catch (error) {
       console.error('Error sending message:', error);
+      toast.error('Failed to send message');
     } finally {
       setSending(false);
+      setUploading(false);
     }
   };
 
@@ -162,6 +242,41 @@ export default function ChatView() {
       case 'file': return <Paperclip className="h-3 w-3" />;
       default: return null;
     }
+  };
+
+  const isImageFile = (fileName: string) => {
+    const ext = fileName.toLowerCase().split('.').pop();
+    return ['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext || '');
+  };
+
+  const renderFileAttachment = (message: Message) => {
+    if (!message.file_url || !message.file_name) return null;
+
+    const isImage = isImageFile(message.file_name);
+
+    return (
+      <div className="mt-2">
+        {isImage ? (
+          <a href={message.file_url} target="_blank" rel="noopener noreferrer">
+            <img 
+              src={message.file_url} 
+              alt={message.file_name}
+              className="max-w-[200px] max-h-[200px] rounded-md object-cover"
+            />
+          </a>
+        ) : (
+          <a 
+            href={message.file_url} 
+            target="_blank" 
+            rel="noopener noreferrer"
+            className="flex items-center gap-2 p-2 rounded-md bg-background/50 hover:bg-background/80 transition-colors"
+          >
+            <FileText className="h-4 w-4" />
+            <span className="text-sm underline">{message.file_name}</span>
+          </a>
+        )}
+      </div>
+    );
   };
 
   if (loading) {
@@ -241,7 +356,13 @@ export default function ChatView() {
                       'px-3 py-2',
                       isOwn ? 'bg-primary text-primary-foreground' : 'bg-secondary'
                     )}>
-                      <p className="text-sm whitespace-pre-wrap">{message.content}</p>
+                      {message.message_type !== 'file' && (
+                        <p className="text-sm whitespace-pre-wrap">{message.content}</p>
+                      )}
+                      {message.message_type === 'file' && message.content && message.content !== message.file_name && (
+                        <p className="text-sm whitespace-pre-wrap mb-2">{message.content}</p>
+                      )}
+                      {renderFileAttachment(message)}
                     </Card>
                   </div>
                 </div>
@@ -251,9 +372,43 @@ export default function ChatView() {
           <div ref={messagesEndRef} />
         </div>
 
+        {/* Selected File Preview */}
+        {selectedFile && (
+          <div className="flex items-center gap-2 px-4 py-2 bg-muted rounded-md mx-2">
+            {isImageFile(selectedFile.name) ? (
+              <Image className="h-4 w-4" />
+            ) : (
+              <FileText className="h-4 w-4" />
+            )}
+            <span className="text-sm flex-1 truncate">{selectedFile.name}</span>
+            <Button 
+              type="button" 
+              variant="ghost" 
+              size="icon" 
+              className="h-6 w-6"
+              onClick={removeSelectedFile}
+            >
+              <X className="h-3 w-3" />
+            </Button>
+          </div>
+        )}
+
         {/* Message Input */}
         <form onSubmit={sendMessage} className="flex gap-2 pt-4 border-t">
-          <Button type="button" variant="outline" size="icon">
+          <input
+            type="file"
+            ref={fileInputRef}
+            className="hidden"
+            onChange={handleFileSelect}
+            accept="image/*,.pdf,.doc,.docx,.txt"
+          />
+          <Button 
+            type="button" 
+            variant="outline" 
+            size="icon"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={uploading}
+          >
             <Paperclip className="h-4 w-4" />
           </Button>
           <Input
@@ -261,9 +416,17 @@ export default function ChatView() {
             value={newMessage}
             onChange={(e) => setNewMessage(e.target.value)}
             className="flex-1"
+            disabled={sending}
           />
-          <Button type="submit" disabled={!newMessage.trim() || sending}>
-            <Send className="h-4 w-4" />
+          <Button 
+            type="submit" 
+            disabled={(!newMessage.trim() && !selectedFile) || sending}
+          >
+            {uploading ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Send className="h-4 w-4" />
+            )}
           </Button>
         </form>
       </div>
