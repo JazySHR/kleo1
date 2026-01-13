@@ -5,11 +5,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { ArrowLeft, MessageSquare, Phone, Mail, MapPin, Calendar, Stethoscope } from 'lucide-react';
+import { ArrowLeft, MessageSquare, Phone, Mail, MapPin, Calendar, Stethoscope, FileText } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
-import { format, parseISO } from 'date-fns';
+import { format, parseISO, differenceInYears } from 'date-fns';
 
-interface ClientDetails {
+interface PatientDetails {
   id: string;
   first_name: string;
   last_name: string;
@@ -28,30 +28,30 @@ interface AssignedDoctor {
   thread_id?: string;
 }
 
-export default function ClientDetail() {
+export default function PatientDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const [client, setClient] = useState<ClientDetails | null>(null);
+  const [patient, setPatient] = useState<PatientDetails | null>(null);
   const [doctors, setDoctors] = useState<AssignedDoctor[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (id) {
-      fetchClientDetails();
+      fetchPatientDetails();
     }
   }, [id]);
 
-  const fetchClientDetails = async () => {
+  const fetchPatientDetails = async () => {
     try {
-      // Fetch client
-      const { data: clientData } = await supabase
+      // Fetch patient
+      const { data: patientData } = await supabase
         .from('clients')
         .select('*')
         .eq('id', id)
         .single();
 
-      if (clientData) {
-        setClient(clientData as ClientDetails);
+      if (patientData) {
+        setPatient(patientData as PatientDetails);
 
         // Fetch assigned doctors
         const { data: doctorAssignments } = await supabase
@@ -64,7 +64,7 @@ export default function ClientDetail() {
           `)
           .eq('client_id', id);
 
-        // Fetch chat threads for this client
+        // Fetch chat threads for this patient
         const { data: threads } = await supabase
           .from('chat_threads')
           .select('id, doctor_id')
@@ -80,7 +80,7 @@ export default function ClientDetail() {
         })) || []);
       }
     } catch (error) {
-      console.error('Error fetching client details:', error);
+      console.error('Error fetching patient details:', error);
     } finally {
       setLoading(false);
     }
@@ -118,6 +118,10 @@ export default function ClientDetail() {
     }
   };
 
+  const calculateAge = (dateOfBirth: string) => {
+    return differenceInYears(new Date(), parseISO(dateOfBirth));
+  };
+
   if (loading) {
     return (
       <AppLayout>
@@ -128,12 +132,12 @@ export default function ClientDetail() {
     );
   }
 
-  if (!client) {
+  if (!patient) {
     return (
       <AppLayout>
         <div className="flex flex-col items-center justify-center h-64">
-          <p className="text-muted-foreground mb-4">Client not found</p>
-          <Button onClick={() => navigate('/clients')}>Back to Clients</Button>
+          <p className="text-muted-foreground mb-4">Patient not found</p>
+          <Button onClick={() => navigate('/patients')}>Back to Patients</Button>
         </div>
       </AppLayout>
     );
@@ -144,97 +148,116 @@ export default function ClientDetail() {
       <div className="space-y-6">
         {/* Header */}
         <div className="flex items-center gap-4">
-          <Button variant="ghost" size="icon" onClick={() => navigate('/clients')}>
+          <Button variant="ghost" size="icon" onClick={() => navigate('/patients')}>
             <ArrowLeft className="h-4 w-4" />
           </Button>
           <div className="flex items-center gap-4">
             <Avatar className="h-16 w-16">
               <AvatarFallback className="bg-primary/10 text-primary text-xl">
-                {client.first_name[0]}{client.last_name[0]}
+                {patient.first_name[0]}{patient.last_name[0]}
               </AvatarFallback>
             </Avatar>
             <div>
               <h1 className="text-2xl font-bold text-foreground">
-                {client.first_name} {client.last_name}
+                {patient.first_name} {patient.last_name}
               </h1>
-              <Badge variant={client.status === 'active' ? 'default' : 'secondary'}>
-                {client.status}
-              </Badge>
+              <div className="flex items-center gap-2">
+                <Badge variant={patient.status === 'active' ? 'default' : 'secondary'}>
+                  {patient.status}
+                </Badge>
+                {patient.date_of_birth && (
+                  <span className="text-sm text-muted-foreground">
+                    {calculateAge(patient.date_of_birth)} years old
+                  </span>
+                )}
+              </div>
             </div>
           </div>
         </div>
 
         <div className="grid gap-6 lg:grid-cols-2">
-          {/* Client Information */}
+          {/* Patient Information */}
           <Card>
             <CardHeader>
-              <CardTitle>Client Information</CardTitle>
-              <CardDescription>Basic details and contact information</CardDescription>
+              <CardTitle>Patient Information</CardTitle>
+              <CardDescription>Contact details and basic information</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              {client.date_of_birth && (
+              {patient.date_of_birth && (
                 <div className="flex items-center gap-3">
                   <Calendar className="h-4 w-4 text-muted-foreground" />
                   <div>
                     <p className="text-sm text-muted-foreground">Date of Birth</p>
-                    <p className="font-medium">{format(parseISO(client.date_of_birth), 'MMMM d, yyyy')}</p>
+                    <p className="font-medium">{format(parseISO(patient.date_of_birth), 'MMMM d, yyyy')}</p>
                   </div>
                 </div>
               )}
-              {client.phone && (
+              {patient.phone && (
                 <div className="flex items-center gap-3">
                   <Phone className="h-4 w-4 text-muted-foreground" />
                   <div>
                     <p className="text-sm text-muted-foreground">Phone</p>
-                    <p className="font-medium">{client.phone}</p>
+                    <p className="font-medium">{patient.phone}</p>
                   </div>
                 </div>
               )}
-              {client.email && (
+              {patient.email && (
                 <div className="flex items-center gap-3">
                   <Mail className="h-4 w-4 text-muted-foreground" />
                   <div>
                     <p className="text-sm text-muted-foreground">Email</p>
-                    <p className="font-medium">{client.email}</p>
+                    <p className="font-medium">{patient.email}</p>
                   </div>
                 </div>
               )}
-              {client.address && (
+              {patient.address && (
                 <div className="flex items-center gap-3">
                   <MapPin className="h-4 w-4 text-muted-foreground" />
                   <div>
                     <p className="text-sm text-muted-foreground">Address</p>
-                    <p className="font-medium">{client.address}</p>
+                    <p className="font-medium">{patient.address}</p>
                   </div>
-                </div>
-              )}
-              {client.medical_notes && (
-                <div className="pt-4 border-t">
-                  <p className="text-sm text-muted-foreground mb-2">Medical Notes</p>
-                  <p className="text-sm">{client.medical_notes}</p>
                 </div>
               )}
             </CardContent>
           </Card>
 
-          {/* Assigned Doctors */}
+          {/* Medical Notes */}
           <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <FileText className="h-5 w-5" />
+                Medical Notes
+              </CardTitle>
+              <CardDescription>Important medical information</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {patient.medical_notes ? (
+                <p className="text-sm whitespace-pre-wrap">{patient.medical_notes}</p>
+              ) : (
+                <p className="text-sm text-muted-foreground">No medical notes recorded</p>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Assigned Doctors */}
+          <Card className="lg:col-span-2">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Stethoscope className="h-5 w-5" />
                 Assigned Physicians
               </CardTitle>
-              <CardDescription>Doctors responsible for this client's care</CardDescription>
+              <CardDescription>Doctors responsible for this patient's care</CardDescription>
             </CardHeader>
             <CardContent>
               {doctors.length === 0 ? (
                 <p className="text-sm text-muted-foreground py-4 text-center">No doctors assigned</p>
               ) : (
-                <div className="space-y-3">
+                <div className="grid gap-3 md:grid-cols-2">
                   {doctors.map((doctor) => (
                     <div
                       key={doctor.id}
-                      className="flex items-center justify-between p-3 rounded-lg border bg-card"
+                      className="flex items-center justify-between p-4 rounded-lg border bg-card"
                     >
                       <div className="flex items-center gap-3">
                         <div className="flex h-10 w-10 items-center justify-center rounded-full bg-accent/10">

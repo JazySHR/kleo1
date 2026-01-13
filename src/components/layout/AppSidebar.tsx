@@ -19,7 +19,7 @@ import { Button } from '@/components/ui/button';
 const roleNavItems = {
   caregiver: [
     { title: 'Dashboard', icon: Home, path: '/dashboard' },
-    { title: 'Clients', icon: Users, path: '/clients' },
+    { title: 'Patients', icon: Users, path: '/patients' },
     { title: 'Calendar', icon: Calendar, path: '/calendar' },
     { title: 'Tasks', icon: ClipboardList, path: '/tasks' },
     { title: 'Messages', icon: MessageSquare, path: '/messages' },
@@ -39,7 +39,7 @@ const roleNavItems = {
   admin: [
     { title: 'Dashboard', icon: Home, path: '/dashboard' },
     { title: 'Users', icon: Users, path: '/admin/users' },
-    { title: 'Clients', icon: UserCircle, path: '/admin/clients' },
+    { title: 'Patients', icon: UserCircle, path: '/admin/patients' },
     { title: 'Reports', icon: ClipboardList, path: '/admin/reports' },
     { title: 'Settings', icon: Shield, path: '/admin/settings' },
   ],
