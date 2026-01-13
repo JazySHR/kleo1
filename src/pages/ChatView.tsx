@@ -250,63 +250,62 @@ export default function ChatView() {
     return ['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext || '');
   };
 
-  const handleFileClick = async (filePath: string) => {
-    try {
-      const url = await getFileUrl(filePath);
-      if (url) {
-        window.open(url, '_blank');
-      } else {
-        toast.error('Could not open file');
-      }
-    } catch (error) {
-      console.error('Error getting file URL:', error);
-      toast.error('Failed to open file');
-    }
-  };
-
   const FileAttachment = ({ message }: { message: Message }) => {
-    const [imageUrl, setImageUrl] = useState<string>('');
-    const [loadingImage, setLoadingImage] = useState(true);
+    const [fileUrl, setFileUrl] = useState<string>('');
+    const [loadingUrl, setLoadingUrl] = useState(true);
 
     useEffect(() => {
-      if (message.file_url && message.file_name && isImageFile(message.file_name)) {
+      if (message.file_url) {
         getFileUrl(message.file_url).then((url) => {
-          setImageUrl(url);
-          setLoadingImage(false);
+          setFileUrl(url);
+          setLoadingUrl(false);
+        }).catch(() => {
+          setLoadingUrl(false);
         });
       } else {
-        setLoadingImage(false);
+        setLoadingUrl(false);
       }
-    }, [message.file_url, message.file_name]);
+    }, [message.file_url]);
 
     if (!message.file_url || !message.file_name) return null;
 
     const isImage = isImageFile(message.file_name);
 
+    if (loadingUrl) {
+      return (
+        <div className="mt-2">
+          <div className="w-[200px] h-[40px] rounded-md bg-muted animate-pulse flex items-center justify-center">
+            <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="mt-2">
         {isImage ? (
-          loadingImage ? (
-            <div className="w-[200px] h-[150px] rounded-md bg-muted animate-pulse flex items-center justify-center">
-              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-            </div>
-          ) : (
-            <button onClick={() => handleFileClick(message.file_url!)}>
-              <img 
-                src={imageUrl} 
-                alt={message.file_name}
-                className="max-w-[200px] max-h-[200px] rounded-md object-cover cursor-pointer hover:opacity-90 transition-opacity"
-              />
-            </button>
-          )
+          <a 
+            href={fileUrl} 
+            target="_blank" 
+            rel="noopener noreferrer"
+            className="block"
+          >
+            <img 
+              src={fileUrl} 
+              alt={message.file_name}
+              className="max-w-[200px] max-h-[200px] rounded-md object-cover cursor-pointer hover:opacity-90 transition-opacity"
+            />
+          </a>
         ) : (
-          <button 
-            onClick={() => handleFileClick(message.file_url!)}
-            className="flex items-center gap-2 p-2 rounded-md bg-background/50 hover:bg-background/80 transition-colors cursor-pointer"
+          <a 
+            href={fileUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-2 p-2 rounded-md bg-background/50 hover:bg-background/80 transition-colors"
           >
             <FileText className="h-4 w-4" />
             <span className="text-sm underline">{message.file_name}</span>
-          </button>
+          </a>
         )}
       </div>
     );
