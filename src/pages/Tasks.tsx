@@ -9,17 +9,20 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { ClipboardList, Plus, Calendar, Filter } from 'lucide-react';
+import { ClipboardList, Plus, Calendar, Filter, User } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { format, parseISO } from 'date-fns';
-import { Task } from '@/types/database';
+import { Task, Client } from '@/types/database';
 import { useToast } from '@/hooks/use-toast';
+
+type TaskWithClient = Task & { client?: Client | null };
 
 export default function Tasks() {
   const { user } = useAuth();
   const { toast } = useToast();
-  const [tasks, setTasks] = useState<Task[]>([]);
+  const [tasks, setTasks] = useState<TaskWithClient[]>([]);
+  const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -29,22 +32,40 @@ export default function Tasks() {
   const [newDescription, setNewDescription] = useState('');
   const [newPriority, setNewPriority] = useState<'low' | 'medium' | 'high' | 'urgent'>('medium');
   const [newDueDate, setNewDueDate] = useState('');
+  const [newClientId, setNewClientId] = useState<string>('');
 
   useEffect(() => {
     if (user) {
       fetchTasks();
+      fetchClients();
     }
   }, [user]);
+
+  const fetchClients = async () => {
+    try {
+      const { data } = await supabase
+        .from('clients')
+        .select('*')
+        .order('last_name', { ascending: true });
+
+      setClients((data as Client[]) || []);
+    } catch (error) {
+      console.error('Error fetching clients:', error);
+    }
+  };
 
   const fetchTasks = async () => {
     try {
       const { data } = await supabase
         .from('tasks')
-        .select('*')
+        .select(`
+          *,
+          client:clients(*)
+        `)
         .eq('assigned_to', user!.id)
         .order('due_date', { ascending: true, nullsFirst: false });
 
-      setTasks((data as Task[]) || []);
+      setTasks((data as TaskWithClient[]) || []);
     } catch (error) {
       console.error('Error fetching tasks:', error);
     } finally {
@@ -65,6 +86,7 @@ export default function Tasks() {
           due_date: newDueDate || null,
           assigned_to: user!.id,
           status: 'open',
+          client_id: newClientId || null,
         });
 
       if (error) throw error;
@@ -75,6 +97,7 @@ export default function Tasks() {
       setNewDescription('');
       setNewPriority('medium');
       setNewDueDate('');
+      setNewClientId('');
       fetchTasks();
     } catch (error) {
       console.error('Error creating task:', error);
@@ -166,6 +189,22 @@ export default function Tasks() {
                     value={newDescription}
                     onChange={(e) => setNewDescription(e.target.value)}
                   />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="patient">Patient (Optional)</Label>
+                  <Select value={newClientId} onValueChange={setNewClientId}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select a patient..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="">No patient</SelectItem>
+                      {clients.map((client) => (
+                        <SelectItem key={client.id} value={client.id}>
+                          {client.first_name} {client.last_name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
@@ -274,6 +313,12 @@ export default function Tasks() {
                       {task.description && (
                         <p className="text-sm text-muted-foreground mt-1">
                           {task.description}
+                        </p>
+                      )}
+                      {task.client && (
+                        <p className="text-sm text-muted-foreground mt-2 flex items-center gap-1">
+                          <User className="h-3 w-3" />
+                          Patient: {task.client.first_name} {task.client.last_name}
                         </p>
                       )}
                       {task.due_date && (
