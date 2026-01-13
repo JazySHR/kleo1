@@ -72,7 +72,7 @@ export function AppSidebar() {
 
   return (
     <Sidebar>
-      <SidebarHeader className="border-b border-sidebar-border px-4 py-4">
+      <SidebarHeader className="border-b border-sidebar-border px-4 py-4 bg-white">
         <div className="flex items-center gap-3">
           <img 
             src={santexLogo} 
