@@ -8,6 +8,8 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { ArrowLeft, MessageSquare, Phone, Mail, MapPin, Calendar, Stethoscope, FileText } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { format, parseISO, differenceInYears } from 'date-fns';
+import { PatientDocuments } from '@/components/patients/PatientDocuments';
+import { PatientMedications } from '@/components/patients/PatientMedications';
 
 interface PatientDetails {
   id: string;
@@ -260,8 +262,8 @@ export default function PatientDetail() {
                       className="flex items-center justify-between p-4 rounded-lg border bg-card"
                     >
                       <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-accent/10">
-                          <Stethoscope className="h-5 w-5 text-accent" />
+                        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10">
+                          <Stethoscope className="h-5 w-5 text-primary" />
                         </div>
                         <div>
                           <p className="font-medium">{doctor.name}</p>
@@ -283,6 +285,12 @@ export default function PatientDetail() {
               )}
             </CardContent>
           </Card>
+
+          {/* Medications */}
+          <PatientMedications clientId={id!} />
+
+          {/* Documents */}
+          <PatientDocuments clientId={id!} />
         </div>
       </div>
     </AppLayout>
