@@ -13,6 +13,7 @@ import Messages from "./pages/Messages";
 import ChatView from "./pages/ChatView";
 import Tasks from "./pages/Tasks";
 import CalendarView from "./pages/CalendarView";
+import VisitDetail from "./pages/VisitDetail";
 import Profile from "./pages/Profile";
 import NotFound from "./pages/NotFound";
 
@@ -37,6 +38,7 @@ const App = () => (
             <Route path="/messages/:id" element={<ProtectedRoute><ChatView /></ProtectedRoute>} />
             <Route path="/tasks" element={<ProtectedRoute allowedRoles={['caregiver', 'admin']}><Tasks /></ProtectedRoute>} />
             <Route path="/calendar" element={<ProtectedRoute><CalendarView /></ProtectedRoute>} />
+            <Route path="/visits/:id" element={<ProtectedRoute><VisitDetail /></ProtectedRoute>} />
             <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
             <Route path="*" element={<NotFound />} />
           </Routes>
