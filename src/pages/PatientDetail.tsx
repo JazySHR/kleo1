@@ -46,40 +46,65 @@ export default function PatientDetail() {
   const fetchPatientDetails = async () => {
     try {
       // Fetch patient
-      const { data: patientData } = await supabase
+      const { data: patientData, error: patientError } = await supabase
         .from('clients')
         .select('*')
         .eq('id', id)
         .single();
 
+      if (patientError) throw patientError;
+
       if (patientData) {
         setPatient(patientData as PatientDetails);
 
-        // Fetch assigned doctors
-        const { data: doctorAssignments } = await supabase
+        // Fetch assigned doctors (no FK relationship, so fetch profiles separately)
+        const { data: doctorAssignments, error: doctorAssignmentsError } = await supabase
           .from('doctor_client_assignments')
-          .select(`
-            id,
-            specialty,
-            doctor_id,
-            profiles:doctor_id (first_name, last_name)
-          `)
+          .select('doctor_id, assigned_at, specialty, is_primary')
           .eq('client_id', id);
 
+        if (doctorAssignmentsError) throw doctorAssignmentsError;
+
+        const doctorIds = (doctorAssignments || []).map((a) => a.doctor_id);
+
+        const { data: doctorProfiles, error: doctorProfilesError } = doctorIds.length
+          ? await supabase
+              .from('profiles')
+              .select('user_id, first_name, last_name')
+              .in('user_id', doctorIds)
+          : { data: [], error: null };
+
+        if (doctorProfilesError) throw doctorProfilesError;
+
+        const profileMap = new Map(
+          (doctorProfiles || []).map((p: any) => [p.user_id, p])
+        );
+
         // Fetch chat threads for this patient
-        const { data: threads } = await supabase
+        const { data: threads, error: threadsError } = await supabase
           .from('chat_threads')
           .select('id, doctor_id')
           .eq('client_id', id);
 
-        const threadMap = new Map(threads?.map(t => [t.doctor_id, t.id]) || []);
+        if (threadsError) throw threadsError;
 
-        setDoctors(doctorAssignments?.map(d => ({
-          id: d.doctor_id,
-          name: d.profiles ? `Dr. ${(d.profiles as any).first_name} ${(d.profiles as any).last_name}` : 'Unknown',
-          specialty: d.specialty,
-          thread_id: threadMap.get(d.doctor_id),
-        })) || []);
+        const threadMap = new Map(threads?.map((t) => [t.doctor_id, t.id]) || []);
+
+        setDoctors(
+          (doctorAssignments || []).map((a: any) => {
+            const prof = profileMap.get(a.doctor_id);
+            const name = prof
+              ? `Dr. ${prof.first_name} ${prof.last_name}`
+              : 'Unknown physician';
+
+            return {
+              id: a.doctor_id,
+              name,
+              specialty: a.specialty,
+              thread_id: threadMap.get(a.doctor_id),
+            };
+          })
+        );
       }
     } catch (error) {
       console.error('Error fetching patient details:', error);
