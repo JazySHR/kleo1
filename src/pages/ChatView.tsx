@@ -5,17 +5,19 @@ import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { ArrowLeft, Send, Paperclip, Mail, FileText, Image, X, Loader2, Search, FolderOpen, Download } from 'lucide-react';
+import { ArrowLeft, Send, Paperclip, Mail, FileText, Image, X, Loader2, Search, FolderOpen, Download, Flag, Calendar, CheckCircle2, Circle, AlertTriangle } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
-import { format, parseISO } from 'date-fns';
+import { format, parseISO, isPast } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { Message } from '@/types/database';
 import { toast } from 'sonner';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
-
+import { Checkbox } from '@/components/ui/checkbox';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Calendar as CalendarComponent } from '@/components/ui/calendar';
 interface ThreadInfo {
   id: string;
   client_name: string;
@@ -37,6 +39,10 @@ export default function ChatView() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [showSearch, setShowSearch] = useState(false);
+  const [isImportant, setIsImportant] = useState(false);
+  const [isTask, setIsTask] = useState(false);
+  const [dueDate, setDueDate] = useState<Date | undefined>(undefined);
+  const [dueDateOpen, setDueDateOpen] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -138,6 +144,20 @@ export default function ChatView() {
         },
         (payload) => {
           setMessages(prev => [...prev, payload.new as Message]);
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'messages',
+          filter: `thread_id=eq.${id}`,
+        },
+        (payload) => {
+          setMessages(prev => prev.map(m => 
+            m.id === payload.new.id ? payload.new as Message : m
+          ));
         }
       )
       .subscribe();
@@ -259,12 +279,18 @@ export default function ChatView() {
           content: newMessage.trim() || fileName || 'Attachment',
           file_url: fileUrl,
           file_name: fileName,
+          is_important: isImportant,
+          is_task: isTask,
+          due_date: dueDate ? dueDate.toISOString() : null,
         });
 
       if (error) throw error;
       
       setNewMessage('');
       setSelectedFile(null);
+      setIsImportant(false);
+      setIsTask(false);
+      setDueDate(undefined);
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
@@ -281,6 +307,37 @@ export default function ChatView() {
     } finally {
       setSending(false);
       setUploading(false);
+    }
+  };
+
+  const toggleTaskResolved = async (message: Message) => {
+    if (!user) return;
+    
+    const newResolvedState = !message.is_resolved;
+    
+    try {
+      const { error } = await supabase
+        .from('messages')
+        .update({
+          is_resolved: newResolvedState,
+          resolved_at: newResolvedState ? new Date().toISOString() : null,
+          resolved_by: newResolvedState ? user.id : null,
+        })
+        .eq('id', message.id);
+
+      if (error) throw error;
+
+      // Update local state
+      setMessages(prev => prev.map(m => 
+        m.id === message.id 
+          ? { ...m, is_resolved: newResolvedState, resolved_at: newResolvedState ? new Date().toISOString() : undefined, resolved_by: newResolvedState ? user.id : undefined }
+          : m
+      ));
+
+      toast.success(newResolvedState ? 'Request marked as resolved' : 'Request marked as open');
+    } catch (error) {
+      console.error('Error updating task status:', error);
+      toast.error('Failed to update status');
     }
   };
 
@@ -301,6 +358,11 @@ export default function ChatView() {
   const isImageFile = (fileName: string) => {
     const ext = fileName.toLowerCase().split('.').pop();
     return ['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext || '');
+  };
+
+  const isOverdue = (dueDate: string | undefined) => {
+    if (!dueDate) return false;
+    return isPast(parseISO(dueDate));
   };
 
   const FileAttachment = ({ message }: { message: Message }) => {
@@ -549,6 +611,7 @@ export default function ChatView() {
           ) : (
             filteredMessages.map((message) => {
               const isOwn = message.sender_id === user?.id;
+              const messageOverdue = message.is_task && !message.is_resolved && isOverdue(message.due_date);
               return (
                 <div
                   key={message.id}
@@ -572,13 +635,23 @@ export default function ChatView() {
                     <div className="flex items-center gap-2 mb-1">
                       <span className="text-xs font-medium">{getSenderName(message)}</span>
                       {getMessageTypeIcon(message.message_type)}
+                      {message.is_important && (
+                        <Flag className="h-3 w-3 text-destructive fill-destructive" />
+                      )}
+                      {message.is_task && (
+                        <Badge variant={message.is_resolved ? 'secondary' : messageOverdue ? 'destructive' : 'outline'} className="text-[10px] px-1.5 py-0">
+                          {message.is_resolved ? 'Resolved' : messageOverdue ? 'Overdue' : 'Request'}
+                        </Badge>
+                      )}
                       <span className="text-xs text-muted-foreground">
                         {format(parseISO(message.created_at), 'h:mm a')}
                       </span>
                     </div>
                     <Card className={cn(
                       'px-3 py-2',
-                      isOwn ? 'bg-primary text-primary-foreground' : 'bg-secondary'
+                      isOwn ? 'bg-primary text-primary-foreground' : 'bg-secondary',
+                      message.is_important && !isOwn && 'border-destructive border-2',
+                      message.is_important && isOwn && 'ring-2 ring-destructive/50'
                     )}>
                       {message.message_type !== 'file' && (
                         <p className="text-sm whitespace-pre-wrap">{message.content}</p>
@@ -587,7 +660,39 @@ export default function ChatView() {
                         <p className="text-sm whitespace-pre-wrap mb-2">{message.content}</p>
                       )}
                       <FileAttachment message={message} />
+                      {message.due_date && (
+                        <div className={cn(
+                          'flex items-center gap-1 mt-2 text-xs',
+                          isOwn ? 'text-primary-foreground/80' : 'text-muted-foreground',
+                          messageOverdue && !message.is_resolved && 'text-destructive'
+                        )}>
+                          <Calendar className="h-3 w-3" />
+                          <span>Due: {format(parseISO(message.due_date), 'MMM d, yyyy')}</span>
+                        </div>
+                      )}
                     </Card>
+                    {/* Task resolution checkbox - show for task messages */}
+                    {message.is_task && (
+                      <div 
+                        className={cn(
+                          'flex items-center gap-2 mt-1.5 px-2 py-1 rounded-md cursor-pointer transition-colors',
+                          message.is_resolved ? 'bg-green-500/10' : 'hover:bg-muted/50'
+                        )}
+                        onClick={() => toggleTaskResolved(message)}
+                      >
+                        {message.is_resolved ? (
+                          <CheckCircle2 className="h-4 w-4 text-green-600" />
+                        ) : (
+                          <Circle className="h-4 w-4 text-muted-foreground" />
+                        )}
+                        <span className={cn(
+                          'text-xs',
+                          message.is_resolved ? 'text-green-600' : 'text-muted-foreground'
+                        )}>
+                          {message.is_resolved ? 'Request satisfied' : 'Mark as satisfied'}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
               );
@@ -617,41 +722,127 @@ export default function ChatView() {
           </div>
         )}
 
-        {/* Message Input */}
-        <form onSubmit={sendMessage} className="flex gap-2 pt-4 border-t">
-          <input
-            type="file"
-            ref={fileInputRef}
-            className="hidden"
-            onChange={handleFileSelect}
-            accept="image/*,.pdf,.doc,.docx,.txt"
-          />
-          <Button 
-            type="button" 
-            variant="outline" 
-            size="icon"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={uploading}
-          >
-            <Paperclip className="h-4 w-4" />
-          </Button>
-          <Input
-            placeholder="Type your message..."
-            value={newMessage}
-            onChange={(e) => setNewMessage(e.target.value)}
-            className="flex-1"
-            disabled={sending}
-          />
-          <Button 
-            type="submit" 
-            disabled={(!newMessage.trim() && !selectedFile) || sending}
-          >
-            {uploading ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Send className="h-4 w-4" />
+        {/* Message Options Bar */}
+        {(isImportant || isTask || dueDate) && (
+          <div className="flex items-center gap-2 px-2 py-2 bg-muted/50 rounded-md mx-2 flex-wrap">
+            {isImportant && (
+              <Badge variant="destructive" className="gap-1">
+                <Flag className="h-3 w-3" />
+                Important
+                <button onClick={() => setIsImportant(false)} className="ml-1 hover:bg-white/20 rounded-full p-0.5">
+                  <X className="h-2.5 w-2.5" />
+                </button>
+              </Badge>
             )}
-          </Button>
+            {isTask && (
+              <Badge variant="outline" className="gap-1">
+                <CheckCircle2 className="h-3 w-3" />
+                Track as Request
+                <button onClick={() => { setIsTask(false); setDueDate(undefined); }} className="ml-1 hover:bg-muted rounded-full p-0.5">
+                  <X className="h-2.5 w-2.5" />
+                </button>
+              </Badge>
+            )}
+            {dueDate && (
+              <Badge variant="secondary" className="gap-1">
+                <Calendar className="h-3 w-3" />
+                Due: {format(dueDate, 'MMM d')}
+                <button onClick={() => setDueDate(undefined)} className="ml-1 hover:bg-muted rounded-full p-0.5">
+                  <X className="h-2.5 w-2.5" />
+                </button>
+              </Badge>
+            )}
+          </div>
+        )}
+
+        {/* Message Input */}
+        <form onSubmit={sendMessage} className="flex flex-col gap-2 pt-4 border-t">
+          <div className="flex gap-2">
+            <input
+              type="file"
+              ref={fileInputRef}
+              className="hidden"
+              onChange={handleFileSelect}
+              accept="image/*,.pdf,.doc,.docx,.txt"
+            />
+            <Button 
+              type="button" 
+              variant="outline" 
+              size="icon"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={uploading}
+            >
+              <Paperclip className="h-4 w-4" />
+            </Button>
+            
+            {/* Important Toggle */}
+            <Button
+              type="button"
+              variant={isImportant ? 'destructive' : 'outline'}
+              size="icon"
+              onClick={() => setIsImportant(!isImportant)}
+              title="Mark as important"
+            >
+              <Flag className={cn('h-4 w-4', isImportant && 'fill-current')} />
+            </Button>
+
+            {/* Task Toggle */}
+            <Button
+              type="button"
+              variant={isTask ? 'secondary' : 'outline'}
+              size="icon"
+              onClick={() => setIsTask(!isTask)}
+              title="Track as request"
+            >
+              <CheckCircle2 className="h-4 w-4" />
+            </Button>
+
+            {/* Due Date Picker */}
+            {isTask && (
+              <Popover open={dueDateOpen} onOpenChange={setDueDateOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    type="button"
+                    variant={dueDate ? 'secondary' : 'outline'}
+                    size="icon"
+                    title="Set due date"
+                  >
+                    <Calendar className="h-4 w-4" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="start">
+                  <CalendarComponent
+                    mode="single"
+                    selected={dueDate}
+                    onSelect={(date) => {
+                      setDueDate(date);
+                      setDueDateOpen(false);
+                    }}
+                    disabled={(date) => date < new Date(new Date().setHours(0, 0, 0, 0))}
+                    initialFocus
+                  />
+                </PopoverContent>
+              </Popover>
+            )}
+
+            <Input
+              placeholder="Type your message..."
+              value={newMessage}
+              onChange={(e) => setNewMessage(e.target.value)}
+              className="flex-1"
+              disabled={sending}
+            />
+            <Button 
+              type="submit" 
+              disabled={(!newMessage.trim() && !selectedFile) || sending}
+            >
+              {uploading ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Send className="h-4 w-4" />
+              )}
+            </Button>
+          </div>
         </form>
       </div>
     </AppLayout>
