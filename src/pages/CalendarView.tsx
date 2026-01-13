@@ -152,24 +152,18 @@ export default function CalendarView() {
                     dayVisits.map((visit) => (
                       <div
                         key={visit.id}
-                        className="p-2 rounded-md bg-primary/10 hover:bg-primary/20 cursor-pointer transition-colors"
+                        className="p-1.5 rounded-md bg-primary/10 hover:bg-primary/20 cursor-pointer transition-colors"
                         onClick={() => navigate(`/visits/${visit.id}`)}
                       >
-                        <div className="flex items-center gap-1 text-xs text-muted-foreground mb-1">
-                          <Clock className="h-3 w-3" />
+                        <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                          <Clock className="h-3 w-3 flex-shrink-0" />
                           {format(parseISO(visit.scheduled_at), 'h:mm a')}
                         </div>
-                        <p className="text-sm font-medium line-clamp-1">{visit.title}</p>
-                        <div className="flex items-center gap-1 text-xs text-muted-foreground mt-1">
-                          <Users className="h-3 w-3" />
-                          {visit.client_name}
+                        <p className="text-xs font-medium line-clamp-1 mt-0.5">{visit.title}</p>
+                        <div className="flex items-center gap-1 text-xs text-muted-foreground mt-0.5">
+                          <Users className="h-3 w-3 flex-shrink-0" />
+                          <span className="truncate">{visit.client_name}</span>
                         </div>
-                        <Badge
-                          variant={getStatusColor(visit.status) as any}
-                          className="mt-2 text-xs"
-                        >
-                          {visit.status}
-                        </Badge>
                       </div>
                     ))
                   )}
