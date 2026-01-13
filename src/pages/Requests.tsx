@@ -233,6 +233,19 @@ export default function Requests() {
     return <Badge variant="secondary">Open</Badge>;
   };
 
+  const getCardStyle = (request: RequestMessage) => {
+    if (request.is_resolved) {
+      return 'border-l-4 border-l-green-500 bg-green-500/5';
+    }
+    if (isOverdue(request.due_date, request.is_resolved)) {
+      return 'border-l-4 border-l-destructive bg-destructive/5';
+    }
+    if (request.is_important) {
+      return 'border-l-4 border-l-amber-500 bg-amber-500/5';
+    }
+    return 'border-l-4 border-l-blue-500 bg-blue-500/5';
+  };
+
   return (
     <AppLayout>
       <div className="space-y-6">
@@ -343,8 +356,7 @@ export default function Requests() {
                 key={request.id}
                 className={cn(
                   'transition-colors',
-                  request.is_resolved && 'bg-muted/30',
-                  isOverdue(request.due_date, request.is_resolved) && 'border-destructive/50'
+                  getCardStyle(request)
                 )}
               >
                 <CardContent className="p-4">
