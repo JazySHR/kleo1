@@ -77,6 +77,12 @@ export interface Message {
   form_data?: Record<string, unknown>;
   email_metadata?: Record<string, unknown>;
   is_read: boolean;
+  is_task?: boolean;
+  is_important?: boolean;
+  due_date?: string;
+  is_resolved?: boolean;
+  resolved_at?: string;
+  resolved_by?: string;
   created_at: string;
 }
 

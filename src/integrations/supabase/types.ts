@@ -215,13 +215,19 @@ export type Database = {
         Row: {
           content: string
           created_at: string
+          due_date: string | null
           email_metadata: Json | null
           file_name: string | null
           file_url: string | null
           form_data: Json | null
           id: string
+          is_important: boolean | null
           is_read: boolean | null
+          is_resolved: boolean | null
+          is_task: boolean | null
           message_type: string | null
+          resolved_at: string | null
+          resolved_by: string | null
           sender_id: string | null
           sender_type: Database["public"]["Enums"]["app_role"]
           thread_id: string
@@ -229,13 +235,19 @@ export type Database = {
         Insert: {
           content: string
           created_at?: string
+          due_date?: string | null
           email_metadata?: Json | null
           file_name?: string | null
           file_url?: string | null
           form_data?: Json | null
           id?: string
+          is_important?: boolean | null
           is_read?: boolean | null
+          is_resolved?: boolean | null
+          is_task?: boolean | null
           message_type?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
           sender_id?: string | null
           sender_type: Database["public"]["Enums"]["app_role"]
           thread_id: string
@@ -243,13 +255,19 @@ export type Database = {
         Update: {
           content?: string
           created_at?: string
+          due_date?: string | null
           email_metadata?: Json | null
           file_name?: string | null
           file_url?: string | null
           form_data?: Json | null
           id?: string
+          is_important?: boolean | null
           is_read?: boolean | null
+          is_resolved?: boolean | null
+          is_task?: boolean | null
           message_type?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
           sender_id?: string | null
           sender_type?: Database["public"]["Enums"]["app_role"]
           thread_id?: string
