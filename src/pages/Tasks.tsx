@@ -7,9 +7,10 @@ import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { ClipboardList, Plus, Calendar, Filter, User } from 'lucide-react';
+import { ClipboardList, Plus, Calendar, Filter, User, Pencil, Trash2 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { format, parseISO } from 'date-fns';
@@ -26,6 +27,8 @@ export default function Tasks() {
   const [loading, setLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [editingTask, setEditingTask] = useState<TaskWithClient | null>(null);
   
   // New task form
   const [newTitle, setNewTitle] = useState('');
@@ -33,6 +36,14 @@ export default function Tasks() {
   const [newPriority, setNewPriority] = useState<'low' | 'medium' | 'high' | 'urgent'>('medium');
   const [newDueDate, setNewDueDate] = useState('');
   const [newClientId, setNewClientId] = useState<string>('');
+
+  // Edit task form
+  const [editTitle, setEditTitle] = useState('');
+  const [editDescription, setEditDescription] = useState('');
+  const [editPriority, setEditPriority] = useState<'low' | 'medium' | 'high' | 'urgent'>('medium');
+  const [editDueDate, setEditDueDate] = useState('');
+  const [editClientId, setEditClientId] = useState<string>('');
+  const [editStatus, setEditStatus] = useState<string>('open');
 
   useEffect(() => {
     if (user) {
@@ -124,6 +135,67 @@ export default function Tasks() {
     }
   };
 
+  const deleteTask = async (taskId: string) => {
+    try {
+      const { error } = await supabase
+        .from('tasks')
+        .delete()
+        .eq('id', taskId);
+
+      if (error) throw error;
+      toast({ title: 'Task deleted successfully' });
+      fetchTasks();
+    } catch (error) {
+      console.error('Error deleting task:', error);
+      toast({ title: 'Failed to delete task', variant: 'destructive' });
+    }
+  };
+
+  const openEditDialog = (task: TaskWithClient) => {
+    setEditingTask(task);
+    setEditTitle(task.title);
+    setEditDescription(task.description || '');
+    setEditPriority((task.priority as any) || 'medium');
+    setEditDueDate(task.due_date ? format(parseISO(task.due_date), "yyyy-MM-dd'T'HH:mm") : '');
+    setEditClientId(task.client_id || '');
+    setEditStatus(task.status || 'open');
+    setEditDialogOpen(true);
+  };
+
+  const updateTask = async () => {
+    if (!editingTask || !editTitle.trim()) return;
+
+    try {
+      const updates: Partial<Task> = {
+        title: editTitle,
+        description: editDescription || null,
+        priority: editPriority,
+        due_date: editDueDate || null,
+        client_id: editClientId || null,
+        status: editStatus as Task['status'],
+      };
+
+      if (editStatus === 'completed' && editingTask.status !== 'completed') {
+        updates.completed_at = new Date().toISOString();
+      }
+
+      const { error } = await supabase
+        .from('tasks')
+        .update(updates)
+        .eq('id', editingTask.id);
+
+      if (error) throw error;
+
+      toast({ title: 'Task updated successfully' });
+      setEditDialogOpen(false);
+      setEditingTask(null);
+      fetchTasks();
+    } catch (error) {
+      console.error('Error updating task:', error);
+      toast({ title: 'Failed to update task', variant: 'destructive' });
+    }
+  };
+
   const filteredTasks = tasks.filter(task => {
     if (filterStatus === 'all') return true;
     return task.status === filterStatus;
@@ -143,6 +215,15 @@ export default function Tasks() {
       case 'completed': return 'default';
       case 'in_progress': return 'secondary';
       default: return 'outline';
+    }
+  };
+
+  const getStatusCardStyle = (status: string, isOverdue: boolean) => {
+    if (isOverdue) return 'border-l-4 border-l-destructive bg-destructive/5';
+    switch (status) {
+      case 'completed': return 'border-l-4 border-l-green-500 bg-green-500/5';
+      case 'in_progress': return 'border-l-4 border-l-amber-500 bg-amber-500/5';
+      default: return 'border-l-4 border-l-blue-500 bg-blue-500/5';
     }
   };
 
@@ -238,6 +319,95 @@ export default function Tasks() {
               </DialogFooter>
             </DialogContent>
           </Dialog>
+
+          {/* Edit Task Dialog */}
+          <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Edit Task</DialogTitle>
+                <DialogDescription>Update task details</DialogDescription>
+              </DialogHeader>
+              <div className="space-y-4 py-4">
+                <div className="space-y-2">
+                  <Label htmlFor="edit-title">Title</Label>
+                  <Input
+                    id="edit-title"
+                    placeholder="Task title..."
+                    value={editTitle}
+                    onChange={(e) => setEditTitle(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="edit-description">Description</Label>
+                  <Textarea
+                    id="edit-description"
+                    placeholder="Optional description..."
+                    value={editDescription}
+                    onChange={(e) => setEditDescription(e.target.value)}
+                    rows={4}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="edit-patient">Patient (Optional)</Label>
+                  <Select value={editClientId} onValueChange={setEditClientId}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select a patient..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="">No patient</SelectItem>
+                      {clients.map((client) => (
+                        <SelectItem key={client.id} value={client.id}>
+                          {client.first_name} {client.last_name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="edit-priority">Priority</Label>
+                    <Select value={editPriority} onValueChange={(v: any) => setEditPriority(v)}>
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="low">Low</SelectItem>
+                        <SelectItem value="medium">Medium</SelectItem>
+                        <SelectItem value="high">High</SelectItem>
+                        <SelectItem value="urgent">Urgent</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="edit-status">Status</Label>
+                    <Select value={editStatus} onValueChange={setEditStatus}>
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="open">Open</SelectItem>
+                        <SelectItem value="in_progress">In Progress</SelectItem>
+                        <SelectItem value="completed">Completed</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="edit-dueDate">Due Date</Label>
+                  <Input
+                    id="edit-dueDate"
+                    type="datetime-local"
+                    value={editDueDate}
+                    onChange={(e) => setEditDueDate(e.target.value)}
+                  />
+                </div>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setEditDialogOpen(false)}>Cancel</Button>
+                <Button onClick={updateTask}>Save Changes</Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
         </div>
 
         {/* Filter */}
@@ -280,7 +450,7 @@ export default function Tasks() {
                 key={task.id}
                 className={cn(
                   'transition-colors',
-                  isTaskOverdue(task) && 'border-destructive/50 bg-destructive/5'
+                  getStatusCardStyle(task.status, isTaskOverdue(task))
                 )}
               >
                 <CardContent className="p-4">
@@ -328,19 +498,52 @@ export default function Tasks() {
                         </p>
                       )}
                     </div>
-                    <Select
-                      value={task.status}
-                      onValueChange={(v) => updateTaskStatus(task.id, v)}
-                    >
-                      <SelectTrigger className="w-32">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="open">Open</SelectItem>
-                        <SelectItem value="in_progress">In Progress</SelectItem>
-                        <SelectItem value="completed">Completed</SelectItem>
-                      </SelectContent>
-                    </Select>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => openEditDialog(task)}
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </Button>
+                      <AlertDialog>
+                        <AlertDialogTrigger asChild>
+                          <Button variant="ghost" size="icon" className="text-destructive hover:text-destructive">
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </AlertDialogTrigger>
+                        <AlertDialogContent>
+                          <AlertDialogHeader>
+                            <AlertDialogTitle>Delete Task</AlertDialogTitle>
+                            <AlertDialogDescription>
+                              Are you sure you want to delete "{task.title}"? This action cannot be undone.
+                            </AlertDialogDescription>
+                          </AlertDialogHeader>
+                          <AlertDialogFooter>
+                            <AlertDialogCancel>Cancel</AlertDialogCancel>
+                            <AlertDialogAction
+                              onClick={() => deleteTask(task.id)}
+                              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                            >
+                              Delete
+                            </AlertDialogAction>
+                          </AlertDialogFooter>
+                        </AlertDialogContent>
+                      </AlertDialog>
+                      <Select
+                        value={task.status}
+                        onValueChange={(v) => updateTaskStatus(task.id, v)}
+                      >
+                        <SelectTrigger className="w-32">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="open">Open</SelectItem>
+                          <SelectItem value="in_progress">In Progress</SelectItem>
+                          <SelectItem value="completed">Completed</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
                   </div>
                 </CardContent>
               </Card>
