@@ -38,14 +38,14 @@ export default function Tasks() {
   const [newDescription, setNewDescription] = useState('');
   const [newPriority, setNewPriority] = useState<'low' | 'medium' | 'high' | 'urgent'>('medium');
   const [newDueDate, setNewDueDate] = useState('');
-  const [newClientId, setNewClientId] = useState<string>('');
+  const [newClientId, setNewClientId] = useState<string>('none');
 
   // Edit task form
   const [editTitle, setEditTitle] = useState('');
   const [editDescription, setEditDescription] = useState('');
   const [editPriority, setEditPriority] = useState<'low' | 'medium' | 'high' | 'urgent'>('medium');
   const [editDueDate, setEditDueDate] = useState('');
-  const [editClientId, setEditClientId] = useState<string>('');
+  const [editClientId, setEditClientId] = useState<string>('none');
   const [editStatus, setEditStatus] = useState<string>('open');
 
   useEffect(() => {
@@ -138,7 +138,7 @@ export default function Tasks() {
           due_date: newDueDate || null,
           assigned_to: user!.id,
           status: 'open',
-          client_id: newClientId || null,
+          client_id: newClientId && newClientId !== 'none' ? newClientId : null,
         });
 
       if (error) throw error;
@@ -149,7 +149,7 @@ export default function Tasks() {
       setNewDescription('');
       setNewPriority('medium');
       setNewDueDate('');
-      setNewClientId('');
+      setNewClientId('none');
       fetchTasks();
     } catch (error) {
       console.error('Error creating task:', error);
@@ -198,7 +198,7 @@ export default function Tasks() {
     setEditDescription(task.description || '');
     setEditPriority((task.priority as any) || 'medium');
     setEditDueDate(task.due_date ? format(parseISO(task.due_date), "yyyy-MM-dd'T'HH:mm") : '');
-    setEditClientId(task.client_id || '');
+    setEditClientId(task.client_id || 'none');
     setEditStatus(task.status || 'open');
     setEditDialogOpen(true);
   };
@@ -212,7 +212,7 @@ export default function Tasks() {
         description: editDescription || null,
         priority: editPriority,
         due_date: editDueDate || null,
-        client_id: editClientId || null,
+        client_id: editClientId && editClientId !== 'none' ? editClientId : null,
         status: editStatus as Task['status'],
       };
 
@@ -321,7 +321,7 @@ export default function Tasks() {
                       <SelectValue placeholder="Select a patient..." />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="">No patient</SelectItem>
+                      <SelectItem value="none">No patient</SelectItem>
                       {clients.map((client) => (
                         <SelectItem key={client.id} value={client.id}>
                           {client.first_name} {client.last_name}
@@ -397,7 +397,7 @@ export default function Tasks() {
                       <SelectValue placeholder="Select a patient..." />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="">No patient</SelectItem>
+                      <SelectItem value="none">No patient</SelectItem>
                       {clients.map((client) => (
                         <SelectItem key={client.id} value={client.id}>
                           {client.first_name} {client.last_name}
