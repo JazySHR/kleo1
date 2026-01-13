@@ -7,8 +7,8 @@ import { AuthProvider } from "@/contexts/AuthContext";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import Auth from "./pages/Auth";
 import Dashboard from "./pages/Dashboard";
-import Clients from "./pages/Clients";
-import ClientDetail from "./pages/ClientDetail";
+import Patients from "./pages/Patients";
+import PatientDetail from "./pages/PatientDetail";
 import Messages from "./pages/Messages";
 import ChatView from "./pages/ChatView";
 import Tasks from "./pages/Tasks";
@@ -29,9 +29,10 @@ const App = () => (
             <Route path="/" element={<Navigate to="/dashboard" replace />} />
             <Route path="/auth" element={<Auth />} />
             <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
-            <Route path="/clients" element={<ProtectedRoute allowedRoles={['caregiver', 'admin']}><Clients /></ProtectedRoute>} />
-            <Route path="/clients/:id" element={<ProtectedRoute allowedRoles={['caregiver', 'admin']}><ClientDetail /></ProtectedRoute>} />
-            <Route path="/patients" element={<ProtectedRoute allowedRoles={['doctor', 'admin']}><Clients /></ProtectedRoute>} />
+            <Route path="/patients" element={<ProtectedRoute allowedRoles={['caregiver', 'doctor', 'admin']}><Patients /></ProtectedRoute>} />
+            <Route path="/patients/:id" element={<ProtectedRoute allowedRoles={['caregiver', 'doctor', 'admin']}><PatientDetail /></ProtectedRoute>} />
+            <Route path="/clients" element={<Navigate to="/patients" replace />} />
+            <Route path="/clients/:id" element={<Navigate to="/patients/:id" replace />} />
             <Route path="/messages" element={<ProtectedRoute><Messages /></ProtectedRoute>} />
             <Route path="/messages/:id" element={<ProtectedRoute><ChatView /></ProtectedRoute>} />
             <Route path="/tasks" element={<ProtectedRoute allowedRoles={['caregiver', 'admin']}><Tasks /></ProtectedRoute>} />

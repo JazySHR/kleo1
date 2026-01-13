@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Calendar, MessageSquare, ClipboardList, Users, Clock, AlertTriangle } from 'lucide-react';
+import { Calendar, MessageSquare, ClipboardList, Users, Clock, AlertTriangle, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
-import { format, isToday, isTomorrow, parseISO } from 'date-fns';
+import { format, isToday, isTomorrow, parseISO, startOfDay, endOfDay, addDays, isSameDay } from 'date-fns';
 import { useNavigate } from 'react-router-dom';
+import { cn } from '@/lib/utils';
 
 interface DashboardStats {
   openTasks: number;
@@ -15,11 +16,13 @@ interface DashboardStats {
   overdueItems: number;
 }
 
-interface UpcomingVisit {
+interface VisitItem {
   id: string;
   title: string;
   scheduled_at: string;
-  client_name: string;
+  duration_minutes: number;
+  status: string;
+  patient_name: string;
 }
 
 interface RecentTask {
@@ -28,6 +31,7 @@ interface RecentTask {
   status: string;
   priority: string;
   due_date: string | null;
+  patient_name?: string;
 }
 
 export function CaregiverDashboard() {
@@ -39,7 +43,8 @@ export function CaregiverDashboard() {
     todayVisits: 0,
     overdueItems: 0,
   });
-  const [upcomingVisits, setUpcomingVisits] = useState<UpcomingVisit[]>([]);
+  const [selectedDate, setSelectedDate] = useState(new Date());
+  const [visits, setVisits] = useState<VisitItem[]>([]);
   const [recentTasks, setRecentTasks] = useState<RecentTask[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -47,52 +52,62 @@ export function CaregiverDashboard() {
     if (user) {
       fetchDashboardData();
     }
-  }, [user]);
+  }, [user, selectedDate]);
 
   const fetchDashboardData = async () => {
     try {
-      // Fetch tasks
+      // Fetch tasks with patient info
       const { data: tasks } = await supabase
         .from('tasks')
-        .select('*')
+        .select(`
+          *,
+          clients:client_id (first_name, last_name)
+        `)
         .eq('assigned_to', user!.id)
         .neq('status', 'completed')
         .order('due_date', { ascending: true })
         .limit(5);
 
-      // Fetch visits
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const tomorrow = new Date(today);
-      tomorrow.setDate(tomorrow.getDate() + 2);
+      // Fetch visits for selected date
+      const dayStart = startOfDay(selectedDate);
+      const dayEnd = endOfDay(selectedDate);
 
-      const { data: visits } = await supabase
+      const { data: dayVisits } = await supabase
         .from('visits')
         .select(`
           id,
           title,
           scheduled_at,
+          duration_minutes,
+          status,
           clients:client_id (first_name, last_name)
         `)
         .eq('caregiver_id', user!.id)
-        .gte('scheduled_at', today.toISOString())
-        .lte('scheduled_at', tomorrow.toISOString())
-        .order('scheduled_at', { ascending: true })
-        .limit(5);
+        .gte('scheduled_at', dayStart.toISOString())
+        .lte('scheduled_at', dayEnd.toISOString())
+        .order('scheduled_at', { ascending: true });
+
+      // Fetch today's visits for stats
+      const todayStart = startOfDay(new Date());
+      const todayEnd = endOfDay(new Date());
+      
+      const { data: todayVisits } = await supabase
+        .from('visits')
+        .select('id')
+        .eq('caregiver_id', user!.id)
+        .gte('scheduled_at', todayStart.toISOString())
+        .lte('scheduled_at', todayEnd.toISOString());
 
       // Calculate stats
       const openTasks = tasks?.filter(t => t.status !== 'completed').length || 0;
       const overdueItems = tasks?.filter(t => 
         t.due_date && new Date(t.due_date) < new Date() && t.status !== 'completed'
       ).length || 0;
-      const todayVisits = visits?.filter(v => 
-        isToday(parseISO(v.scheduled_at))
-      ).length || 0;
 
       setStats({
         openTasks,
-        unreadMessages: 0, // Will be implemented with real-time
-        todayVisits,
+        unreadMessages: 0,
+        todayVisits: todayVisits?.length || 0,
         overdueItems,
       });
 
@@ -102,13 +117,16 @@ export function CaregiverDashboard() {
         status: t.status,
         priority: t.priority,
         due_date: t.due_date,
+        patient_name: t.clients ? `${(t.clients as any).first_name} ${(t.clients as any).last_name}` : undefined,
       })) || []);
 
-      setUpcomingVisits(visits?.map(v => ({
+      setVisits(dayVisits?.map(v => ({
         id: v.id,
         title: v.title,
         scheduled_at: v.scheduled_at,
-        client_name: v.clients ? `${(v.clients as any).first_name} ${(v.clients as any).last_name}` : 'Unknown',
+        duration_minutes: v.duration_minutes,
+        status: v.status,
+        patient_name: v.clients ? `${(v.clients as any).first_name} ${(v.clients as any).last_name}` : 'Unknown',
       })) || []);
 
     } catch (error) {
@@ -116,13 +134,6 @@ export function CaregiverDashboard() {
     } finally {
       setLoading(false);
     }
-  };
-
-  const getVisitTimeLabel = (dateStr: string) => {
-    const date = parseISO(dateStr);
-    if (isToday(date)) return 'Today';
-    if (isTomorrow(date)) return 'Tomorrow';
-    return format(date, 'MMM d');
   };
 
   const getPriorityColor = (priority: string) => {
@@ -133,6 +144,24 @@ export function CaregiverDashboard() {
       default: return 'outline';
     }
   };
+
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case 'completed': return 'bg-green-500';
+      case 'in_progress': return 'bg-blue-500';
+      case 'cancelled': return 'bg-gray-400';
+      default: return 'bg-primary';
+    }
+  };
+
+  const getDateLabel = () => {
+    if (isToday(selectedDate)) return 'Today';
+    if (isTomorrow(selectedDate)) return 'Tomorrow';
+    return format(selectedDate, 'EEEE, MMM d');
+  };
+
+  // Generate time slots for the calendar
+  const timeSlots = Array.from({ length: 12 }, (_, i) => i + 7); // 7 AM to 6 PM
 
   return (
     <div className="space-y-6">
@@ -191,46 +220,98 @@ export function CaregiverDashboard() {
         </Card>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* Upcoming Visits */}
-        <Card>
+      <div className="grid gap-6 lg:grid-cols-3">
+        {/* Calendar View - Takes 2 columns */}
+        <Card className="lg:col-span-2">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Calendar className="h-5 w-5" />
-              Upcoming Visits
-            </CardTitle>
-            <CardDescription>Your scheduled patient visits</CardDescription>
+            <div className="flex items-center justify-between">
+              <div>
+                <CardTitle className="flex items-center gap-2">
+                  <Calendar className="h-5 w-5" />
+                  Schedule
+                </CardTitle>
+                <CardDescription>{getDateLabel()}</CardDescription>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button 
+                  variant="outline" 
+                  size="icon"
+                  onClick={() => setSelectedDate(addDays(selectedDate, -1))}
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant={isToday(selectedDate) ? 'default' : 'outline'}
+                  size="sm"
+                  onClick={() => setSelectedDate(new Date())}
+                >
+                  Today
+                </Button>
+                <Button 
+                  variant="outline" 
+                  size="icon"
+                  onClick={() => setSelectedDate(addDays(selectedDate, 1))}
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
           </CardHeader>
           <CardContent>
-            {upcomingVisits.length === 0 ? (
-              <p className="text-sm text-muted-foreground py-4 text-center">No upcoming visits scheduled</p>
-            ) : (
-              <div className="space-y-3">
-                {upcomingVisits.map((visit) => (
-                  <div
-                    key={visit.id}
-                    className="flex items-center justify-between p-3 rounded-lg border bg-card hover:bg-accent/50 transition-colors cursor-pointer"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10">
-                        <Users className="h-5 w-5 text-primary" />
+            <div className="relative">
+              {/* Time slots */}
+              <div className="space-y-0">
+                {timeSlots.map((hour) => {
+                  const hourVisits = visits.filter(v => {
+                    const visitHour = parseISO(v.scheduled_at).getHours();
+                    return visitHour === hour;
+                  });
+
+                  return (
+                    <div key={hour} className="flex border-t border-border min-h-[60px]">
+                      <div className="w-16 py-2 pr-3 text-right text-sm text-muted-foreground shrink-0">
+                        {format(new Date().setHours(hour, 0), 'h a')}
                       </div>
-                      <div>
-                        <p className="font-medium">{visit.client_name}</p>
-                        <p className="text-sm text-muted-foreground">{visit.title}</p>
+                      <div className="flex-1 py-1 pl-3 relative">
+                        {hourVisits.map((visit) => (
+                          <div
+                            key={visit.id}
+                            className={cn(
+                              'p-2 rounded-md mb-1 cursor-pointer transition-colors',
+                              'bg-primary/10 hover:bg-primary/20 border-l-4 border-primary'
+                            )}
+                            onClick={() => navigate(`/visits/${visit.id}`)}
+                          >
+                            <div className="flex items-center justify-between">
+                              <div>
+                                <p className="font-medium text-sm">{visit.title}</p>
+                                <p className="text-xs text-muted-foreground flex items-center gap-1">
+                                  <Users className="h-3 w-3" />
+                                  {visit.patient_name}
+                                </p>
+                              </div>
+                              <div className="text-right">
+                                <p className="text-xs font-medium">
+                                  {format(parseISO(visit.scheduled_at), 'h:mm a')}
+                                </p>
+                                <p className="text-xs text-muted-foreground">
+                                  {visit.duration_minutes} min
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
                       </div>
                     </div>
-                    <div className="text-right">
-                      <Badge variant="secondary">{getVisitTimeLabel(visit.scheduled_at)}</Badge>
-                      <p className="text-sm text-muted-foreground mt-1">
-                        <Clock className="inline h-3 w-3 mr-1" />
-                        {format(parseISO(visit.scheduled_at), 'h:mm a')}
-                      </p>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
-            )}
+              {visits.length === 0 && (
+                <div className="absolute inset-0 flex items-center justify-center bg-background/80">
+                  <p className="text-muted-foreground">No visits scheduled for this day</p>
+                </div>
+              )}
+            </div>
             <Button variant="outline" className="w-full mt-4" onClick={() => navigate('/calendar')}>
               View Full Calendar
             </Button>
@@ -244,7 +325,7 @@ export function CaregiverDashboard() {
               <ClipboardList className="h-5 w-5" />
               Tasks To Do
             </CardTitle>
-            <CardDescription>Your pending tasks and reminders</CardDescription>
+            <CardDescription>Your pending tasks</CardDescription>
           </CardHeader>
           <CardContent>
             {recentTasks.length === 0 ? (
@@ -254,19 +335,29 @@ export function CaregiverDashboard() {
                 {recentTasks.map((task) => (
                   <div
                     key={task.id}
-                    className="flex items-center justify-between p-3 rounded-lg border bg-card hover:bg-accent/50 transition-colors cursor-pointer"
+                    className="p-3 rounded-lg border bg-card hover:bg-accent/50 transition-colors cursor-pointer"
+                    onClick={() => navigate('/tasks')}
                   >
-                    <div className="flex-1">
-                      <p className="font-medium">{task.title}</p>
-                      {task.due_date && (
-                        <p className="text-sm text-muted-foreground">
-                          Due: {format(parseISO(task.due_date), 'MMM d, h:mm a')}
-                        </p>
-                      )}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex-1 min-w-0">
+                        <p className="font-medium text-sm">{task.title}</p>
+                        {task.patient_name && (
+                          <p className="text-xs text-muted-foreground">{task.patient_name}</p>
+                        )}
+                        {task.due_date && (
+                          <p className={cn(
+                            "text-xs mt-1",
+                            new Date(task.due_date) < new Date() ? "text-destructive" : "text-muted-foreground"
+                          )}>
+                            <Clock className="inline h-3 w-3 mr-1" />
+                            {format(parseISO(task.due_date), 'MMM d, h:mm a')}
+                          </p>
+                        )}
+                      </div>
+                      <Badge variant={getPriorityColor(task.priority) as any} className="shrink-0">
+                        {task.priority}
+                      </Badge>
                     </div>
-                    <Badge variant={getPriorityColor(task.priority) as any}>
-                      {task.priority}
-                    </Badge>
                   </div>
                 ))}
               </div>
