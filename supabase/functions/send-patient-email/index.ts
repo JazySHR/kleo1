@@ -35,8 +35,7 @@ const handler = async (req: Request): Promise<Response> => {
       throw new Error("Missing required fields: doctorEmail, patientName, or messageContent");
     }
 
-    // Generate unique reply-to address for tracking
-    const replyToAddress = `patient-${patientId}-thread-${threadId}@inbound.santex.lovable.app`;
+    // Note: reply_to will be added once inbound webhook is configured
 
     const emailHtml = `
 <!DOCTYPE html>
@@ -118,11 +117,11 @@ const handler = async (req: Request): Promise<Response> => {
     `;
 
     const emailResponse = await resend.emails.send({
-      from: "SanTex <notifications@resend.dev>",
+      from: "SanTex <onboarding@resend.dev>",
       to: [doctorEmail],
       subject: `Patient Message: ${patientName}`,
       html: emailHtml,
-      reply_to: replyToAddress,
+      // reply_to will be added once inbound webhook is configured
       headers: {
         "X-SanTex-Thread-Id": threadId,
         "X-SanTex-Patient-Id": patientId,
