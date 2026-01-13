@@ -18,6 +18,8 @@ import {
 import { ArrowLeft, Mail, Phone, Calendar, MapPin, User } from 'lucide-react';
 import { format } from 'date-fns';
 import { Tables } from '@/integrations/supabase/types';
+import { getDoctorAvatar } from '@/lib/doctorAvatars';
+import { getPatientAvatar } from '@/lib/patientAvatars';
 
 type ProfileRow = Tables<'profiles'>;
 type ClientRow = Tables<'clients'>;
@@ -160,7 +162,7 @@ export default function DoctorDetail() {
           <CardContent className="p-6">
             <div className="flex flex-col md:flex-row gap-6">
               <Avatar className="h-24 w-24">
-                <AvatarImage src={doctor.avatar_url || undefined} />
+                <AvatarImage src={getDoctorAvatar(doctor.first_name) || doctor.avatar_url || undefined} />
                 <AvatarFallback className="text-2xl bg-primary/10 text-primary">
                   {getInitials(doctor.first_name, doctor.last_name)}
                 </AvatarFallback>
@@ -224,6 +226,7 @@ export default function DoctorDetail() {
                       <TableCell>
                         <div className="flex items-center gap-3">
                           <Avatar className="h-8 w-8">
+                            <AvatarImage src={getPatientAvatar(patient.first_name)} />
                             <AvatarFallback className="text-xs">
                               {getInitials(patient.first_name, patient.last_name)}
                             </AvatarFallback>
