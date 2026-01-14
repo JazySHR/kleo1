@@ -16,6 +16,7 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import santexLogo from '@/assets/santex-logo.png';
+import { useUnreadMessages } from '@/hooks/useUnreadMessages';
 
 const roleNavItems = {
   caregiver: [
@@ -59,6 +60,7 @@ export function AppSidebar() {
   const { profile, role, signOut } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const { unreadCount } = useUnreadMessages();
 
   const navItems = role ? roleNavItems[role] : [];
   const initials = profile 
@@ -92,11 +94,21 @@ export function AppSidebar() {
                 <SidebarMenuItem key={item.title}>
                   <SidebarMenuButton
                     onClick={() => navigate(item.path)}
-                    isActive={location.pathname === item.path}
+                    isActive={location.pathname === item.path || location.pathname.startsWith(item.path + '/')}
                     className="w-full"
                   >
-                    <item.icon className="h-4 w-4" />
+                    <div className="relative">
+                      <item.icon className="h-4 w-4" />
+                      {item.title === 'Messages' && unreadCount > 0 && (
+                        <span className="absolute -top-1 -right-1 h-2 w-2 rounded-full bg-destructive" />
+                      )}
+                    </div>
                     <span>{item.title}</span>
+                    {item.title === 'Messages' && unreadCount > 0 && (
+                      <span className="ml-auto text-xs bg-destructive text-destructive-foreground rounded-full px-1.5 py-0.5 min-w-[20px] text-center">
+                        {unreadCount}
+                      </span>
+                    )}
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}
