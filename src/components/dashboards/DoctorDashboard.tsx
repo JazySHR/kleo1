@@ -53,19 +53,63 @@ export function DoctorDashboard() {
         .order('updated_at', { ascending: false })
         .limit(5);
 
+      // Get thread IDs for fetching messages
+      const threadIds = threads?.map(t => t.id) || [];
+
+      // Fetch unread message counts per thread
+      let unreadCounts: Record<string, number> = {};
+      let totalUnread = 0;
+      
+      if (threadIds.length > 0) {
+        // Fetch unread messages from caregivers
+        const { data: unreadMessages } = await supabase
+          .from('messages')
+          .select('thread_id')
+          .in('thread_id', threadIds)
+          .eq('is_read', false)
+          .eq('sender_type', 'caregiver');
+
+        if (unreadMessages) {
+          unreadMessages.forEach(msg => {
+            unreadCounts[msg.thread_id] = (unreadCounts[msg.thread_id] || 0) + 1;
+            totalUnread++;
+          });
+        }
+
+        // Fetch the latest message for each thread
+        const { data: latestMessages } = await supabase
+          .from('messages')
+          .select('thread_id, content, created_at')
+          .in('thread_id', threadIds)
+          .order('created_at', { ascending: false });
+
+        // Group by thread to get the latest
+        const latestByThread: Record<string, { content: string; created_at: string }> = {};
+        latestMessages?.forEach(msg => {
+          if (!latestByThread[msg.thread_id]) {
+            latestByThread[msg.thread_id] = { content: msg.content, created_at: msg.created_at };
+          }
+        });
+
+        setRecentMessages(threads?.map(t => ({
+          id: t.id,
+          client_name: t.clients ? `${(t.clients as any).first_name} ${(t.clients as any).last_name}` : 'Unknown',
+          last_message: latestByThread[t.id]?.content || 'No messages yet',
+          updated_at: latestByThread[t.id]?.created_at || t.updated_at,
+          unread_count: unreadCounts[t.id] || 0,
+        })) || []);
+      } else {
+        setRecentMessages([]);
+      }
+
+      // Count pending responses (threads with unread messages from caregivers)
+      const pendingResponses = Object.keys(unreadCounts).length;
+
       setStats({
         totalPatients: patientCount || 0,
-        unreadMessages: 0,
-        pendingResponses: 0,
+        unreadMessages: totalUnread,
+        pendingResponses: pendingResponses,
       });
-
-      setRecentMessages(threads?.map(t => ({
-        id: t.id,
-        client_name: t.clients ? `${(t.clients as any).first_name} ${(t.clients as any).last_name}` : 'Unknown',
-        last_message: 'Click to view conversation',
-        updated_at: t.updated_at,
-        unread_count: 0,
-      })) || []);
 
     } catch (error) {
       console.error('Error fetching dashboard data:', error);
