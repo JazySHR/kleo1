@@ -170,7 +170,20 @@ export default function ChatView() {
           filter: `thread_id=eq.${id}`,
         },
         (payload) => {
-          setMessages(prev => [...prev, payload.new as Message]);
+          const newMsg = payload.new as Message;
+          setMessages(prev => {
+            // Check if message already exists (from optimistic update or duplicate)
+            const exists = prev.some(m => m.id === newMsg.id);
+            if (exists) return prev;
+            
+            // Also remove any temp message that matches this one (by content and sender)
+            const filtered = prev.filter(m => 
+              !(m.id.startsWith('temp-') && 
+                m.sender_id === newMsg.sender_id && 
+                m.content === newMsg.content)
+            );
+            return [...filtered, newMsg];
+          });
         }
       )
       .on(
@@ -328,13 +341,55 @@ export default function ChatView() {
     setSending(true);
     setUploading(!!selectedFile);
 
+    // Capture values before clearing form
+    const messageContent = newMessage.trim() || (selectedFile?.name) || 'Attachment';
+    const tempId = `temp-${Date.now()}`;
+    const currentIsImportant = isImportant;
+    const currentIsTask = isTask;
+    const currentDueDate = dueDate;
+
+    // Optimistic update - add message immediately
+    const optimisticMessage: Message = {
+      id: tempId,
+      thread_id: id!,
+      sender_id: user.id,
+      sender_type: role,
+      message_type: selectedFile ? 'file' : 'text',
+      content: messageContent,
+      file_url: null,
+      file_name: selectedFile?.name || null,
+      is_important: currentIsImportant,
+      is_task: currentIsTask,
+      due_date: currentDueDate ? currentDueDate.toISOString() : null,
+      is_read: true,
+      is_resolved: false,
+      resolved_at: null,
+      resolved_by: null,
+      created_at: new Date().toISOString(),
+      email_metadata: null,
+      form_data: null,
+    };
+
+    setMessages(prev => [...prev, optimisticMessage]);
+    
+    // Clear form immediately for better UX
+    setNewMessage('');
+    setIsImportant(false);
+    setIsTask(false);
+    setDueDate(undefined);
+    const fileToUpload = selectedFile;
+    setSelectedFile(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+
     try {
       let fileUrl: string | null = null;
       let fileName: string | null = null;
       let messageType = 'text';
 
-      if (selectedFile) {
-        const uploadResult = await uploadFile(selectedFile);
+      if (fileToUpload) {
+        const uploadResult = await uploadFile(fileToUpload);
         if (uploadResult) {
           fileUrl = uploadResult.url;
           fileName = uploadResult.name;
@@ -342,7 +397,7 @@ export default function ChatView() {
         }
       }
 
-      const messageContent = newMessage.trim() || fileName || 'Attachment';
+      const finalContent = messageContent || fileName || 'Attachment';
 
       const { data: insertedMessage, error } = await supabase
         .from('messages')
@@ -351,31 +406,29 @@ export default function ChatView() {
           sender_id: user.id,
           sender_type: role,
           message_type: messageType,
-          content: messageContent,
+          content: finalContent,
           file_url: fileUrl,
           file_name: fileName,
-          is_important: isImportant,
-          is_task: isTask,
-          due_date: dueDate ? dueDate.toISOString() : null,
+          is_important: currentIsImportant,
+          is_task: currentIsTask,
+          due_date: currentDueDate ? currentDueDate.toISOString() : null,
         })
-        .select('id')
+        .select('*')
         .single();
 
       if (error) throw error;
 
+      // Replace optimistic message with real one
+      if (insertedMessage) {
+        setMessages(prev => prev.map(m => 
+          m.id === tempId ? insertedMessage as Message : m
+        ));
+      }
+
       // If sender is caregiver, send email to doctor (if enabled)
       if (role === 'caregiver' && insertedMessage) {
         const senderName = 'Caregiver';
-        sendEmailToDoctor(insertedMessage.id, messageContent, senderName);
-      }
-      
-      setNewMessage('');
-      setSelectedFile(null);
-      setIsImportant(false);
-      setIsTask(false);
-      setDueDate(undefined);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
+        sendEmailToDoctor(insertedMessage.id, finalContent, senderName);
       }
 
       // Update thread updated_at
@@ -387,6 +440,8 @@ export default function ChatView() {
     } catch (error) {
       console.error('Error sending message:', error);
       toast.error('Failed to send message');
+      // Remove optimistic message on error
+      setMessages(prev => prev.filter(m => m.id !== tempId));
     } finally {
       setSending(false);
       setUploading(false);
