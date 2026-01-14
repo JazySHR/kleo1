@@ -11,7 +11,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Loader2, AlertCircle } from 'lucide-react';
 import { AppRole } from '@/types/database';
 import { z } from 'zod';
-import santexLogo from '@/assets/santex-logo.png';
+import santexIcon from '@/assets/santex-icon.png';
 
 const emailSchema = z.string().email('Please enter a valid email address');
 const passwordSchema = z.string().min(6, 'Password must be at least 6 characters');
@@ -118,7 +118,8 @@ export default function Auth() {
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
-          <img src={santexLogo} alt="SanTex" className="h-20 mx-auto mb-4" />
+          <img src={santexIcon} alt="SanTex" className="h-16 w-16 mx-auto mb-4" />
+          <h1 className="text-3xl font-bold text-foreground">SanTex</h1>
           <p className="text-muted-foreground mt-2">Healthcare Communication Platform</p>
         </div>
 
